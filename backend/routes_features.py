@@ -165,25 +165,34 @@ def _report_team(name: str, teams: list) -> dict | None:
     return match_team(name, teams)
 
 
-def _ff_sides(game: dict, teams: list, my_team: str = "", flip: bool = False) -> dict:
-    """Resolve a parsed report's two sides to dashboard teams. The manager's team (named by `my_team`, otherwise the
-    first side that is a dashboard team) becomes the match's home side; `flip` swaps the scores, for the short export
-    that can't say which score belongs to which team."""
-    side = game["score"]
-    sides = [{"name": side["home"], "team": _report_team(side["home"], teams), "score": side["home_score"]},
-             {"name": side["away"], "team": _report_team(side["away"], teams), "score": side["away_score"]}]
-    if not (sides[0]["team"] or sides[1]["team"]):
-        raise HTTPException(422, {"errors": {"report": f"Neither “{sides[0]['name']}” nor “{sides[1]['name']}” matches a team in the dashboard — add one of them first."}})
+def _ff_sides(game: dict, teams: list, my_team: str = "", flip: bool = False, picks: list | None = None) -> dict:
+    """Resolve a parsed report's two sides to dashboard teams.
+
+    `picks`, in report order, is the import dialog's own answer: each side is a dashboard team id, or None for “that
+    team isn't one of ours”. Without it the sides are matched by name, and `my_team` names the side that is ours. A side
+    with no team keeps the name the report gives it; the first side that is a dashboard team becomes the match's home
+    side, and `flip` swaps the scores, for the short export that can't say which score belongs to which team."""
+    score = game["score"]
+    sides = [{"name": score["home"], "team": _report_team(score["home"], teams), "score": score["home_score"]},
+             {"name": score["away"], "team": _report_team(score["away"], teams), "score": score["away_score"]}]
+    if isinstance(picks, list) and len(picks) == 2:  # the dialog's answer wins over the names in the report
+        by_id = {t["team_id"]: t for t in teams}
+        for side, pick in zip(sides, picks):
+            try:
+                side["team"] = by_id.get(int(pick)) if pick not in (None, "") else None
+            except (TypeError, ValueError):
+                side["team"] = None
     key = (my_team or "").strip().lower()
-    mine = next((s for s in sides if key and s["name"].lower() == key), None) or (sides[0] if sides[0]["team"] else sides[1])
-    if not mine["team"]:
+    mine = next((s for s in sides if key and s["name"].lower() == key), None) or next((s for s in sides if s["team"]), None)
+    if mine and not mine["team"]:
         raise HTTPException(422, {"errors": {"report": f"“{mine['name']}” isn't a team in the dashboard — pick the team this match is for."}})
-    theirs = sides[1] if mine is sides[0] else sides[0]
-    hs, as_ = mine["score"], theirs["score"]
+    theirs = (sides[1] if mine is sides[0] else sides[0]) if mine else None
+    hs, as_ = (mine["score"], theirs["score"]) if mine else (None, None)
     if flip:
         hs, as_ = as_, hs
-    return {"home": mine["team"], "away": theirs["team"], "hs": hs, "as": as_,
-            "away_name": "" if theirs["team"] else theirs["name"], "sides": sides}
+    return {"mine": mine, "theirs": theirs,
+            "home": mine["team"] if mine else None, "away": theirs["team"] if theirs else None, "hs": hs, "as": as_,
+            "away_name": "" if not theirs or theirs["team"] else theirs["name"], "sides": sides}
 
 
 SHOT_MAX = 2_500_000      # base64 characters per image, after the browser shrinks the screenshot
@@ -349,8 +358,14 @@ async def import_match(body: dict = Body(...), ctx: Ctx = Depends(guild_ctx)):
         except ValueError as e:
             raise HTTPException(422, {"errors": {"report": str(e)}})
         game["sport"] = "ff"
-        sides = _ff_sides(game, teams, str(body.get("my_team") or ""), bool(body.get("flip")))
+        sides = _ff_sides(game, teams, str(body.get("my_team") or ""), bool(body.get("flip")), body.get("picks"))
+        if not sides["home"]:  # both sides left on “others” — a match has to belong to one of the server's teams
+            raise HTTPException(422, {"errors": {"report": "Pick which side is yours — the match has to belong to one of the dashboard teams. Add the team first if it's missing."}})
         home, away, hs, as_, away_name = sides["home"], sides["away"], sides["hs"], sides["as"], sides["away_name"]
+        if isinstance(body.get("picks"), list):  # a side the dialog mapped onto one of our teams keeps its players there
+            ours = {s["name"]: s["team"]["name"] for s in sides["sides"] if s["team"]}
+            for p in game.get("players") or []:
+                p["team"] = ours.get(str(p.get("team") or "").strip(), p.get("team"))
         competition, label = body.get("competition") or home.get("competition"), game.get("game") or SPORTS["ff"]
         game["score"] = {"home": home["name"], "home_score": hs,
                          "away": away["name"] if away else away_name, "away_score": as_}
@@ -403,14 +418,16 @@ async def ff_preview(body: dict = Body(...), ctx: Ctx = Depends(guild_ctx)):
         raise HTTPException(422, {"errors": {"report": str(e)}})
     teams = await coll("teams").find({"guild_id": ctx.guild_id}).to_list(None)
     res = _ff_sides(game, teams, str(body.get("my_team") or ""), bool(body.get("flip")))
-    home = res["home"]
+    mine, theirs = res["mine"], res["theirs"]
+    home = mine["team"] if mine else None  # None until the dialog picks a team for one of the sides
+    away = theirs["team"] if theirs else None
     # What to prefill the season/week boxes with when the report has no title of its own.
     recent = await coll("matches").find({"guild_id": ctx.guild_id, "ff": {"$type": "object"}}).sort("played_at", -1).limit(20).to_list(None)
     last = next(((s, w) for s, w in (match_period(m.get("ff")) for m in recent) if s and w), (None, None))
-    return {"game": game.get("game"), "competition": home.get("competition"),
+    return {"game": game.get("game"), "competition": home.get("competition") if home else None,
             "last_season": last[0], "last_week": last[1],
-            "home": home["name"], "home_team_id": home["team_id"],
-            "away": res["away"]["name"] if res["away"] else res["away_name"],
+            "home": home["name"] if home else res["sides"][0]["name"], "home_team_id": home["team_id"] if home else None,
+            "away": away["name"] if away else ((theirs["name"] if theirs else "") or res["sides"][1]["name"]),
             "home_score": res["hs"], "away_score": res["as"],
             "sides": [{"name": s["name"], "team_id": s["team"]["team_id"] if s["team"] else None,
                        "team_name": s["team"]["name"] if s["team"] else None, "score": s["score"]} for s in res["sides"]],

@@ -519,11 +519,17 @@ function openStatsImport(onSaved) {
   let parsed = null;  // the /matches/ff/preview answer, once the report has been read
   let primary = null;
 
-  // Shown once the report parses: what will be submitted, which stat-sheet team is yours, and the score flip.
+  // Shown once the report parses: what will be submitted, which of our teams each report side is, and the score flip.
   const confirmLead = h("p", {});
   const confirmScore = h("p", { class: "page-sub" });
-  const mineSel = h("select", { onchange: () => paint() });
-  const mineField = h("div", { class: "field hidden" }, h("label", {}, "My team"), mineSel);
+  // Each side of the report is picked on its own: one of our teams, or “others” when that team isn't in the dashboard.
+  const homeSide = h("select", { onchange: () => paint() });
+  const awaySide = h("select", { onchange: () => paint() });
+  const sidesField = h("div", { class: "hidden" },
+    h("div", { class: "row" },
+      h("div", { class: "field" }, h("label", {}, "Home"), homeSide),
+      h("div", { class: "field" }, h("label", {}, "Away"), awaySide)),
+    h("div", { class: "help" }, "One of your teams per side, or “others” for a team that isn't in the dashboard — the match belongs to whichever side is yours."));
   const flip = h("input", { type: "checkbox", onchange: () => paint() });
   const flipField = h("label", { class: "row hidden" }, flip, " My team lost — flip the score");
   // The short export (“27 - 25 /// {…}”) has no game title, so it can't say its own season or week.
@@ -534,26 +540,32 @@ function openStatsImport(onSaved) {
       h("div", { class: "field" }, h("label", {}, "Season"), seasonIn),
       h("div", { class: "field" }, h("label", {}, "Week"), weekIn)),
     h("div", { class: "help" }, "This export has no game title, so it can't say which season or week it belongs to — set them here and Records can slice it."));
-  const confirm = h("div", { class: "card tight hidden" }, confirmLead, confirmScore, mineField, flipField, periodField);
+  const confirm = h("div", { class: "card tight hidden" }, confirmLead, confirmScore, sidesField, flipField, periodField);
 
   function paint() {
     if (!parsed) return;
-    const mine = parsed.sides.find((s) => s.name === mineSel.value) || parsed.sides[0];
-    const theirs = parsed.sides.find((s) => s !== mine);
+    const nameOf = (sel, side) => (teams.find((t) => String(t.id) === sel.value) || {}).name || side.name;
+    const ours = homeSide.value ? 0 : awaySide.value ? 1 : 0;  // the first side that is one of our teams is ours
+    const mine = parsed.sides[ours];
+    const theirs = parsed.sides[ours ? 0 : 1];
     const us = flip.checked ? theirs.score : mine.score;
     const them = flip.checked ? mine.score : theirs.score;
-    confirmLead.textContent = `Will submit ${mine.team_name || mine.name} vs ${theirs.team_name || theirs.name}.`;
+    confirmLead.textContent = `Will submit ${nameOf(ours ? awaySide : homeSide, mine)} vs ${nameOf(ours ? homeSide : awaySide, theirs)}.`;
     confirmScore.textContent = `Score: ${us} – ${them}${parsed.competition ? ` · ${parsed.competition}` : ""}`;
   }
 
   function showConfirm(p) {
     parsed = p;
-    clear(mineSel);
-    p.sides.filter((s) => s.team_id).forEach((s) => mineSel.append(opt(s.name, s.team_name)));
-    mineSel.value = (p.sides.find((s) => s.team_id === p.home_team_id) || p.sides[0]).name;
-    mineField.classList.toggle("hidden", mineSel.options.length < 2);
+    // Each side starts on the team its name matched, or on “others” when the dashboard has no team by that name.
+    const fill = (sel, side) => {
+      clear(sel).append(opt("", "— others —"), ...teams.map((t) => opt(String(t.id), t.name)));
+      sel.value = side.team_id ? String(side.team_id) : "";
+    };
+    fill(homeSide, p.sides[0]);
+    fill(awaySide, p.sides[1]);
     flip.checked = false;
     flipField.classList.toggle("hidden", p.sides_confirmed);
+    sidesField.classList.remove("hidden");
     if (!p.game) {  // prefill from the last imported game, so a mid-season export lands in the right week
       if (!seasonIn.value && p.last_season) seasonIn.value = String(p.last_season);
       if (!weekIn.value && p.last_week) weekIn.value = String(p.last_week);
@@ -570,7 +582,7 @@ function openStatsImport(onSaved) {
   }
 
   const ffFields = h("div", { class: "field" }, h("label", {}, "Game report"), report, reportFile, reportFileNote,
-    h("div", { class: "help" }, "Both Football Fusion exports work, pasted or uploaded: the long report, or “27 - 25 /// {…}”. Teams are matched by name against your dashboard teams, and you will see what will be submitted before it is saved."));
+    h("div", { class: "help" }, "Both Football Fusion exports work, pasted or uploaded: the long report, or “27 - 25 /// {…}”. Teams are matched by name against your dashboard teams — you will see what will be submitted before it is saved, and can set either side to “others” when it isn't in the dashboard."));
   const scoreFields = h("div", {},
     h("div", { class: "field" }, h("label", {}, "Your team"), home),
     h("div", { class: "field" }, h("label", {}, "Opponent"), away, awayName,
@@ -654,7 +666,9 @@ function openStatsImport(onSaved) {
         }
         const body = { sport: sport.value, played_at: when.value ? new Date(when.value).toISOString() : undefined, apply_record: records.checked };
         if (ff) {
-          body.report = report.value; body.my_team = mineSel.value; body.flip = flip.checked;
+          body.report = report.value; body.flip = flip.checked;
+          // Our answer for each report side: a dashboard team id, or null when that side isn't one of ours.
+          body.picks = [homeSide.value ? Number(homeSide.value) : null, awaySide.value ? Number(awaySide.value) : null];
           if (!parsed.game) {  // a titled report brings its own period; a short export takes these
             if (seasonIn.value) body.season = Number(seasonIn.value);
             if (weekIn.value) body.week = Number(weekIn.value);
