@@ -14,6 +14,13 @@ def _int_env(name: str, default: int) -> int:
         return default
 
 
+def _bool_env(name: str, default: bool = False) -> bool:
+    v = os.getenv(name)
+    if v is None:
+        return default
+    return str(v).strip().lower() in ("1", "true", "yes", "on")
+
+
 # ── Hard-coded IDs (previously scattered across 6 files) ─────────────────────
 # Override any of these with an environment variable; defaults keep the old behaviour.
 OWNER_ID              = _int_env("BOT_OWNER_ID", _int_env("OWNER_ID", 1314823988253560852))  # /cash + owner tools
@@ -49,17 +56,32 @@ EMOJIS = {
     "cross":  "\u274C",
 }
 
+# ── Premium ──────────────────────────────────────────────────────────────────
+# PREMIUM_BUILD turns this copy into the single-server Premium build: every gated feature is
+# unlocked and the bot refuses servers other than SINGLE_GUILD_ID.
+PREMIUM_BUILD   = _bool_env("PREMIUM_BUILD", False)
+SINGLE_GUILD_ID = _int_env("SINGLE_GUILD_ID", 0)
+
 PREMIUM = {
-    "price":    4,
+    "price":    3,          # 1 month, USD
     "currency": "USD",
+    "plans": [
+        ("1 Month", "$3"),
+        ("3 Months", "$8"),
+        ("6 Months", "$14"),
+        ("12 Months", "$20"),
+        ("Lifetime", "$25"),
+    ],
+    "command_price": 5,
     "features": [
-        "Auto-DM game times to team members",
-        "Custom commands",
-        "Customizable bot name and avatar",
-        "DM all members with announcements",
+        "Football Fusion report parsing + Records",
+        "Automatic weekly leaders digest",
+        "Countdowns and statistics voice channels",
+        "Member activity and growth tracking",
+        "Cash casino and the Economy report",
+        "Backups, restore and data export",
+        "Scheduled messages, reminders and workflows",
+        "League operations: awards, tryouts, scouting, hall of fame",
         "Priority support",
-        "Early access to new features",
-        "Advanced data backup",
-        "Detailed usage statistics",
     ],
 }

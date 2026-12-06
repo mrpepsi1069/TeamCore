@@ -1,33 +1,32 @@
-"""utils/premium.py — Premium feature checks."""
+"""utils/premium.py — Premium feature checks.
 
-from datetime import datetime, timezone
+The feature catalogue lives in shared/premium_features.py so the bot and the dashboard API gate the
+same things. This module only answers "is this server Premium right now?".
+"""
+
 import database as db
-
-
-def _aware(dt: datetime | None) -> datetime | None:
-    """Mongo hands back naive datetimes unless the client is tz_aware; normalise to UTC."""
-    if dt is not None and dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt
+from config import PREMIUM_BUILD, SINGLE_GUILD_ID
+from shared.premium_features import premium_state
 
 
 async def is_premium_guild(guild_id: str) -> bool:
+    if PREMIUM_BUILD:
+        return True  # the single-server Premium build has nothing to gate
     guild = await db.get_guild(guild_id)
     if not guild or not guild.get("premium"):
         return False
-    expires = _aware(guild.get("premium_expires_at"))
-    if expires and expires < datetime.now(timezone.utc):
+    state = premium_state(guild)
+    if not state["active"]:
+        # Expired: clear the flag once so /premium shows the truth instead of an old date.
         await db.set_premium(guild_id, False, None)
         return False
     return True
 
 
 async def get_premium_status(guild_id: str) -> dict:
-    guild = await db.get_guild(guild_id)
-    if not guild or not guild.get("premium"):
-        return {"is_premium": False, "expires_at": None, "days_remaining": None}
-    expires = _aware(guild.get("premium_expires_at"))
-    if not expires:
+    if PREMIUM_BUILD:
         return {"is_premium": True, "expires_at": None, "days_remaining": None}
-    now = datetime.now(timezone.utc)
-    return {"is_premium": expires > now, "expires_at": expires, "days_remaining": max((expires - now).days, 0)}
+    guild = await db.get_guild(guild_id)
+    state = premium_state(guild)
+    return {"is_premium": state["active"], "expires_at": state["expires_at"],
+            "days_remaining": state["days_remaining"]}

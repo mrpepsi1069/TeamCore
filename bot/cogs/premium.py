@@ -4,7 +4,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 from datetime import datetime, timedelta, timezone
-from config import SUPPORT_SERVER_URL as DISCORD_LINK
+from config import PREMIUM, PREMIUM_BUILD, SUPPORT_SERVER_URL as DISCORD_LINK
+from shared.premium_features import FEATURES
 from utils.permissions import has_owner_perms
 from utils.premium import get_premium_status
 import database as db
@@ -23,26 +24,13 @@ class Premium(commands.Cog):
         )
         embed.add_field(
             name="💰 Pricing Plans",
-            value=(
-                "**Monthly** — $4/month\n"
-                "**Lifetime** — $12 (Best Value 🔥)\n"
-                "**Custom Commands** — $1-3"
-            ),
+            value="\n".join(f"**{name}** — {price}" for name, price in PREMIUM["plans"])
+            + f"\n**Additional custom command** — ${PREMIUM['command_price']}",
             inline=False,
         )
         embed.add_field(
-            name="✨ Premium Features",
-            value=(
-                "• Auto-DM game times to team members\n"
-                "• Custom commands for your bot\n"
-                "• Customizable bot name and avatar\n"
-                "• DM all members with announcements\n"
-                "• Priority support\n"
-                "• Early access to new features\n"
-                "• Advanced data backup\n"
-                "• Detailed usage statistics\n"
-                "• More future features in the works"
-            ),
+            name="✨ What Premium Unlocks",
+            value="\n".join(f"• {f[0]}" for f in FEATURES.values()) + "\n• Priority support",
             inline=False,
         )
         embed.add_field(
@@ -62,7 +50,10 @@ class Premium(commands.Cog):
         view.add_item(discord.ui.Button(label="View Demo", style=discord.ButtonStyle.link, url=DISCORD_LINK, emoji="🎬"))
 
         # Show this server's current status (a premium server used to see the sales pitch only)
-        if interaction.guild_id and db.is_connected():
+        if PREMIUM_BUILD:
+            embed.insert_field_at(0, name="📌 This Server",
+                                  value="✅ Premium build — every feature unlocked", inline=False)
+        elif interaction.guild_id and db.is_connected():
             status = await get_premium_status(str(interaction.guild_id))
             if status["is_premium"]:
                 if status["expires_at"]:

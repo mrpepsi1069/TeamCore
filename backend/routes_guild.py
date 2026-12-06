@@ -6,6 +6,7 @@ from zoneinfo import available_timezones
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from shared.access import DANGEROUS_BITS, has_level, level_from_discord
+from shared.premium_features import catalogue, premium_state
 from shared.resources import F, RESOURCES, ValidationError, clean_value, public_spec
 from shared import settings as env
 from backend import audit, bridge
@@ -46,12 +47,15 @@ async def my_guilds(refresh: bool = False, session: dict = Depends(current_sessi
     bot_info = {"last_seen": ser(last_seen) if last_seen else None, "online": bool(last_seen and now() - last_seen < timedelta(minutes=3)),
                 "servers_synced": await coll("servers").count_documents({"guild_id": {"$ne": "_bot"}})}
     grants = {g["guild_id"]: g["level"] for g in await coll("dashboard_permissions").find({"guild_id": {"$in": ids}, "user_id": session["user_id"]}).to_list(None)}
+    prem_rows = await coll("guilds").find({"guild_id": {"$in": ids}}, {"guild_id": 1, "premium": 1, "premium_expires_at": 1}).to_list(None)
+    prem = {str(r["guild_id"]): premium_state(r) for r in prem_rows}
     out = []
     for g in guilds:
         level = level_from_discord(g["owner"], g["permissions"]) or grants.get(g["id"])
         has_bot = g["id"] in present
         if level:
             out.append({**g, "level": level, "bot_present": has_bot, "member_count": present.get(g["id"], {}).get("member_count"),
+                        "premium": prem.get(str(g["id"]), premium_state(None)),
                         "invite_url": None if has_bot else f"https://discord.com/oauth2/authorize?client_id={env.DISCORD_CLIENT_ID}&scope=bot%20applications.commands&permissions=1099784744055&guild_id={g['id']}"})
     out.sort(key=lambda g: (not g["bot_present"], g["name"].lower()))
     return {"guilds": out, "bot": bot_info}
@@ -65,6 +69,9 @@ async def guild_meta(ctx: Ctx = Depends(guild_ctx)):
     divs = await coll("divisions").find({"guild_id": ctx.guild_id}, {"name": 1, "competition": 1}).to_list(None)
     return {
         "level": ctx.level, "guild": {"id": ctx.guild_id, "name": g.get("name"), "icon": g.get("icon")},
+        # The dashboard draws its lock badges and upgrade panel from these two keys; the API enforces
+        # the same catalogue (shared/premium_features.py) on every gated route.
+        "premium": ctx.premium, "premium_build": bool(ctx.premium.get("build")), "features": catalogue(),
         "channels": [c for c in g.get("channels", []) if c.get("type") in ("text", "news", "voice", "forum", "stage")],
         "roles": [{k: r.get(k) for k in ("id", "name", "color", "managed", "position")} for r in sorted(g.get("roles", []), key=lambda r: -r.get("position", 0))],
         "teams": [{"id": t["team_id"], "name": t["name"], "competition": t.get("competition")} for t in teams],

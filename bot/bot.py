@@ -25,7 +25,10 @@ from discord import app_commands  # noqa: E402
 from discord.ext import commands  # noqa: E402
 
 import database as db  # noqa: E402
+from config import PREMIUM_BUILD, SINGLE_GUILD_ID  # noqa: E402
+from shared.premium_features import PREMIUM_COMMANDS, feature_label  # noqa: E402
 from utils.embeds import error_embed  # noqa: E402
+from utils.premium import is_premium_guild  # noqa: E402
 
 START_TIME = time.time()
 
@@ -65,6 +68,14 @@ class TeamCoreTree(app_commands.CommandTree):
         if root in DB_COMMANDS and not db.is_connected():
             raise app_commands.CheckFailure(
                 "The database is currently unavailable, so I can't run this command. Please try again shortly."
+            )
+        # Premium gating lives here, once, instead of in every cog: the catalogue in
+        # shared/premium_features.py is the same one the dashboard API enforces.
+        feature = PREMIUM_COMMANDS.get(cmd.qualified_name) or PREMIUM_COMMANDS.get(root)
+        if feature and interaction.guild and not await is_premium_guild(str(interaction.guild_id)):
+            raise app_commands.CheckFailure(
+                f"**{feature_label(feature)}** is part of TeamCore Premium. Run /premium to unlock it — "
+                "everything else keeps working for free."
             )
         return True
 
@@ -108,6 +119,17 @@ class TeamCoreBot(commands.Bot):
         self._ready_once = False
         self.start_time = START_TIME
 
+    async def _leave_other_guilds(self) -> None:
+        """Premium build: this deployment serves exactly one server, so refuse every other one."""
+        for g in list(self.guilds):
+            if g.id == SINGLE_GUILD_ID:
+                continue
+            print(f"↩️ Premium build is single-server — leaving {g.name} ({g.id})")
+            try:
+                await g.leave()
+            except Exception as e:
+                print(f"⚠️ Could not leave {g.id}: {e}")
+
     async def setup_hook(self) -> None:
         # Order matters: the DB must be up *before* cogs start background tasks,
         # otherwise e.g. matchmaking's startup sweep posts a duplicate board in every
@@ -147,6 +169,12 @@ class TeamCoreBot(commands.Bot):
                     await db.create_guild(str(g.id), g.name)
                 except Exception as e:
                     print(f"⚠️ Could not register guild {g.id}: {e}")
+            if PREMIUM_BUILD:
+                if SINGLE_GUILD_ID:
+                    await self._leave_other_guilds()
+                else:
+                    print("⚠️ PREMIUM_BUILD is on but SINGLE_GUILD_ID is not set — set it so the bot "
+                          "refuses every server except your customer's.")
 
 
 bot = TeamCoreBot()
@@ -158,6 +186,13 @@ bot = TeamCoreBot()
 
 @bot.event
 async def on_guild_join(guild: discord.Guild):
+    if PREMIUM_BUILD and SINGLE_GUILD_ID and guild.id != SINGLE_GUILD_ID:
+        print(f"↩️ Premium build is single-server — leaving {guild.name} ({guild.id})")
+        try:
+            await guild.leave()
+        except Exception as e:
+            print(f"⚠️ Could not leave {guild.id}: {e}")
+        return
     print(f"✅ Joined: {guild.name}")
     await db.create_guild(str(guild.id), guild.name)
 

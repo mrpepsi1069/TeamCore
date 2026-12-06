@@ -82,6 +82,7 @@ function fieldInput(f, value) {
 // Matches: a result can be logged with just a score, then get its Football Fusion stat sheet or more box-score
 // screenshots later from this same edit dialog — people often have the images before the export, or the other way round.
 function matchExtras(row) {
+  const teams = state.gmeta.teams || [];
   const report = h("textarea", { rows: 7, maxLength: 20000, placeholder: "Paste the Football Fusion export, or pick its .json / .txt file." });
   const reportFile = h("input", { type: "file", accept: ".json,.txt,application/json,text/plain" });
   const reportNote = h("div", { class: "help" }, row.ff
@@ -91,8 +92,61 @@ function matchExtras(row) {
   const shotsNote = h("div", { class: "help" }, row.shots
     ? `${row.shots} screenshot${row.shots > 1 ? "s" : ""} attached — pick more to add them.`
     : "Optional — pick one or more box-score screenshots; they are stored with the match.");
+  // Each side of the report is picked on its own: one of our teams, or “others” when the report names a team the
+  // dashboard doesn't have. The sheet attaches either way — the match keeps the teams it was logged with.
+  const homeSide = h("select", { onchange: () => paintSides() });
+  const awaySide = h("select", { onchange: () => paintSides() });
+  const sidesLead = h("p", { class: "page-sub" });
+  const sides = h("div", { class: "hidden" }, sidesLead,
+    h("div", { class: "row" },
+      h("div", { class: "field" }, h("label", {}, "Home"), homeSide),
+      h("div", { class: "field" }, h("label", {}, "Away"), awaySide)),
+    h("div", { class: "help" }, "One of your teams per side, or “others” for a team that isn't in the dashboard — either way the sheet is attached to this match."));
   const err = h("div", { class: "err" });
   let images = [];
+  let parsed = null;  // the /matches/ff/preview answer for the text in the box
+  let parsedFor = "";
+
+  const nameOf = (sel, side) => (teams.find((t) => String(t.id) === sel.value) || {}).name || side.name;
+  function paintSides() {
+    if (!parsed) return;
+    const [home, away] = parsed.sides;
+    sidesLead.textContent = `Will attach ${nameOf(homeSide, home)} ${home.score} – ${away.score} ${nameOf(awaySide, away)}.`;
+  }
+  function showSides(p, text) {
+    parsed = p;
+    parsedFor = text;
+    const fill = (sel, side) => {  // the team the report's name matched, or “others” when it matched none
+      clear(sel).append(option("", "— others —"), ...teams.map((t) => option(String(t.id), t.name)));
+      sel.value = side.team_id ? String(side.team_id) : "";
+    };
+    fill(homeSide, p.sides[0]);
+    fill(awaySide, p.sides[1]);
+    sides.classList.remove("hidden");
+    paintSides();
+  }
+  function hideSides() {
+    parsed = null;
+    parsedFor = "";
+    sides.classList.add("hidden");
+    sidesLead.textContent = "";
+  }
+  // Read the report as it is pasted, so both pickers start on the teams its names matched. A half-pasted report is not
+  // an error yet — that shows when the dialog is saved.
+  let look = 0;
+  function readReport() {
+    clearTimeout(look);
+    hideSides();
+    const text = report.value.trim();
+    if (!text) return;
+    look = setTimeout(async () => {
+      try {
+        const p = await g("/matches/ff/preview", { method: "POST", body: { report: text } });
+        if (report.value.trim() === text) showSides(p, text);  // a parse that finished after the box changed is stale
+      } catch { /* a half-pasted report — the error shows when the dialog is saved */ }
+    }, 600);
+  }
+  report.addEventListener("input", readReport);
 
   reportFile.addEventListener("change", async () => {
     err.textContent = "";
@@ -100,6 +154,7 @@ function matchExtras(row) {
     if (!f) return;
     try {
       report.value = await readTextFile(f, report.maxLength);
+      readReport();
       reportNote.textContent = `Loaded ${f.name} — it is added when you save.`;
     } catch (e) {
       err.textContent = e.message;
@@ -127,8 +182,12 @@ function matchExtras(row) {
 
   const send = async () => {
     const notes = [];
-    if (report.value.trim()) {
-      notes.push((await g(`/matches/${row.id}/stats`, { method: "POST", body: { report: report.value } })).notice);
+    const text = report.value.trim();
+    if (text) {
+      // A save can beat the debounce, so make sure both pickers are filled before the answer is asked for.
+      if (parsedFor !== text) showSides(await g("/matches/ff/preview", { method: "POST", body: { report: text } }), text);
+      const picks = [homeSide.value ? Number(homeSide.value) : null, awaySide.value ? Number(awaySide.value) : null];
+      notes.push((await g(`/matches/${row.id}/stats`, { method: "POST", body: { report: report.value, picks } })).notice);
     }
     if (images.length) {
       notes.push((await g(`/matches/${row.id}/shots`, { method: "POST", body: { images } })).notice);
@@ -142,6 +201,7 @@ function matchExtras(row) {
       h("h2", {}, "Stat sheet & screenshots"),
       h("p", { class: "help" }, "Logged this match without its stats? Add the Football Fusion export and the box-score images here. The match keeps its teams and date; the report's own score is applied to it."),
       h("div", { class: "field" }, h("label", {}, "Football Fusion export"), report, reportFile, reportNote),
+      sides,
       h("div", { class: "field" }, h("label", {}, "Box-score screenshots"), shots, shotsNote),
       err),
   };

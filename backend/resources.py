@@ -10,6 +10,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 
 from shared.access import DANGEROUS_BITS
 from shared.jobs import JOB_TYPES  # noqa: F401
+from shared.premium_features import PREMIUM_RESOURCES
 from shared.records import fmt_pct
 from shared.resources import RESOURCES, ValidationError, validate
 from shared.security import mask_secret
@@ -681,11 +682,19 @@ ACTIONS = {("polls", "end"): a_poll_end, ("giveaways", "end"): a_giveaway_end, (
            ("webhooks", "send"): a_webhook_send}
 
 
+def _require_premium(ctx: Ctx, res: str) -> None:
+    """Feature gates come from shared/premium_features.py — the same list the bot enforces."""
+    feature = PREMIUM_RESOURCES.get(res)
+    if feature:
+        ctx.require_premium(feature)
+
+
 # ───────────── routes ─────────────
 @router.get("")
 async def list_items(res: str, q: str = "", page: int = 1, per_page: int = 25, status: str | None = None, team_id: int | None = None,
                      competition: str | None = None, ctx: Ctx = Depends(guild_ctx)):
     spec = spec_of(res)
+    _require_premium(ctx, res)
     ctx.require(spec["read"])
     per_page = max(1, min(per_page, 100))
     query: dict = {"guild_id": ctx.guild_id}
@@ -708,6 +717,7 @@ async def list_items(res: str, q: str = "", page: int = 1, per_page: int = 25, s
 @router.post("")
 async def create_item(res: str, body: dict = Body(...), ctx: Ctx = Depends(guild_ctx)):
     spec = spec_of(res)
+    _require_premium(ctx, res)
     if not spec["create"]:
         raise HTTPException(405, "Items of this type can't be created here.")
     ctx.require(spec["write"])
@@ -724,6 +734,7 @@ async def create_item(res: str, body: dict = Body(...), ctx: Ctx = Depends(guild
 @router.patch("/{rid}")
 async def update_item(res: str, rid: str, body: dict = Body(...), ctx: Ctx = Depends(guild_ctx)):
     spec = spec_of(res)
+    _require_premium(ctx, res)
     if not spec["update"]:
         raise HTTPException(405, "Items of this type can't be edited.")
     ctx.require(spec["write"])
@@ -755,6 +766,7 @@ async def update_item(res: str, rid: str, body: dict = Body(...), ctx: Ctx = Dep
 @router.delete("/{rid}")
 async def delete_item(res: str, rid: str, ctx: Ctx = Depends(guild_ctx)):
     spec = spec_of(res)
+    _require_premium(ctx, res)
     ctx.require(spec["delete"])
     c = coll(spec["collection"])
     doc = await c.find_one({"_id": oid(rid), "guild_id": ctx.guild_id})
@@ -773,6 +785,7 @@ async def delete_item(res: str, rid: str, ctx: Ctx = Depends(guild_ctx)):
 @router.post("/{rid}/actions/{name}")
 async def run_action(res: str, rid: str, name: str, body: dict = Body(default={}), ctx: Ctx = Depends(guild_ctx)):
     spec = spec_of(res)
+    _require_premium(ctx, res)
     act = next((a for a in spec["actions"] if a["name"] == name), None)
     fn = ACTIONS.get((res, name))
     if not act or not fn:

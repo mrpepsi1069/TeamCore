@@ -9,6 +9,19 @@ import * as P from "./pages.js";
 
 const app = document.getElementById("app");
 
+// Page key -> feature key. The API refuses the same routes, so this only decides whether to show a lock or
+// the page; the feature keys themselves come from shared/premium_features.py.
+const PAGE_FEATURE = {
+  records: "records", ff: "records", economy: "economy", activity: "activity", memberstats: "memberstats",
+  backups: "backups", export: "export", countdowns: "countdowns", stats_channels: "stats_channels",
+  scheduled_messages: "scheduled_messages", reminders: "scheduled_messages", workflows: "automation",
+  webhooks: "automation", player_profiles: "league_ops", tryouts: "league_ops", awards: "league_ops",
+  scouting_reports: "league_ops", hall_of_fame: "league_ops", staff_shifts: "league_ops",
+  staff_reports: "league_ops", appeals: "league_ops",
+};
+const isPremium = () => !!state.premium?.active;
+const locked = (key) => !!PAGE_FEATURE[key] && !isPremium();
+
 // Hand-built pages: key -> [label, minimum level, renderer]
 const CUSTOM = {
   overview: ["Overview", "viewer", P.overviewPage],
@@ -113,6 +126,8 @@ async function route() {
       state.gid = gid; state.gmeta = null;
       const meta = await api(`/api/guilds/${gid}/meta`);
       state.gmeta = meta; state.level = meta.level;
+      state.premium = meta.premium || { active: false, build: false };
+      state.premiumBuild = !!meta.premium_build; state.features = meta.features || [];
     } catch (e) {
       state.gid = null;
       clear(app).append(h("div", { class: "center" }, h("div", { class: "hero" }, errorBox(e),
@@ -193,10 +208,12 @@ function buildShell() {
       const items = keys.filter(visible);
       if (!items.length) return null;
       return [group ? h("div", { class: "nav-group" }, group) : null,
-        items.map((k) => h("a", { dataset: { key: k }, onclick: () => { location.hash = `#/g/${state.gid}/${k}`; closeSide(); } }, labelOf(k)))];
+        items.map((k) => h("a", { dataset: { key: k }, class: locked(k) ? "locked" : "", onclick: () => { location.hash = `#/g/${state.gid}/${k}`; closeSide(); } },
+          labelOf(k), locked(k) ? h("span", { class: "lock", title: "TeamCore Premium" }, "🔒") : null))];
     })),
     h("div", { class: "side-foot" },
       h("div", { class: "row" }, h("span", { class: "badge plain" }, state.level),
+        h("span", { class: `badge ${isPremium() ? "premium" : "plain"}` }, isPremium() ? "Premium" : "Free"),
         h("span", { class: "spacer" }),
         h("button", { class: "btn small ghost", onclick: () => { location.hash = `#/g/${state.gid}/preferences`; } }, "Settings"))));
 
@@ -252,6 +269,25 @@ function buildShell() {
   notifTimer = setInterval(loadNotifs, 180000); // one small request every 3 minutes
 }
 
+// Shown in place of a gated page. The API answers 402 for the same routes, so this is the friendly face
+// of a rule that is enforced server-side, not a UI-only hiding trick.
+function premiumPanel(key) {
+  const feature = state.features.find((f) => f.key === PAGE_FEATURE[key]);
+  const rows = state.features.filter((f) => f.tier === "premium" && f.key !== PAGE_FEATURE[key]);
+  const plans = [["1 month", "$3"], ["3 months", "$8"], ["6 months", "$14"], ["12 months", "$20"], ["Lifetime", "$25"]];
+  return h("div", { class: "content" },
+    h("div", { class: "page-head" },
+      h("div", { class: "kicker" }, "TeamCore Premium"),
+      h("h1", {}, feature?.label || labelOf(key)),
+      h("p", { class: "page-sub" }, feature?.blurb || "This page is part of TeamCore Premium.")),
+    h("div", { class: "card" },
+      h("h2", {}, "Unlock " + (feature?.label || labelOf(key))),
+      h("p", { class: "page-sub" }, "Everything you already use keeps working for free. Premium adds the features that cost hosting and upkeep."),
+      h("div", { class: "premium-price" }, plans.map(([name, price]) => h("span", {}, h("b", {}, price), " · " + name))),
+      rows.length ? h("div", { class: "premium-list" }, rows.map((f) => h("div", { class: "item" }, h("b", {}, f.label), h("span", {}, f.blurb)))) : null,
+      h("p", { class: "page-sub" }, "Run /premium in Discord to see this server's status, or open a ticket in the support server to upgrade.")));
+}
+
 async function loadNotifs(manual = false) {
   const badge = document.querySelector(".bell .badge-count");
   try {
@@ -274,6 +310,7 @@ async function openPage(key) {
   if (!visible(key)) key = "overview";
   side.querySelectorAll(".nav a").forEach((a) => a.classList.toggle("active", a.dataset.key === key));
   document.title = `${labelOf(key)} · ${state.gmeta.guild.name} · TeamCore`;
+  if (locked(key)) return clear(content).append(premiumPanel(key));
   clear(content).append(spinner());
   try {
     if (CUSTOM[key]) await CUSTOM[key][2](content);

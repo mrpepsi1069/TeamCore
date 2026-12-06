@@ -292,11 +292,29 @@ async def add_match_shots(rid: str, body: dict = Body(...), ctx: Ctx = Depends(g
     return {"count": total, "notice": f"Added {len(added)} screenshot{'s' if len(added) != 1 else ''} — {total} attached."}
 
 
+def _attach_sides(sides: list, home_team_id, away_team_id) -> tuple[dict, dict]:
+    """Which report side supplies an existing match's home score, and which its away score: the side the dialog picked
+    as the match's home team, and the side it picked as the away team. A report that names neither keeps its own order,
+    so its sheet still attaches when neither team is in the dashboard."""
+    def by_team(team_id):
+        return next((s for s in sides if team_id is not None and s["team"] and s["team"]["team_id"] == team_id), None)
+
+    home, away = by_team(home_team_id), by_team(away_team_id)
+    if not home and not away:
+        return sides[0], sides[1]
+    if not away:
+        return home, sides[1] if home is sides[0] else sides[0]
+    if not home:
+        return (sides[1] if away is sides[0] else sides[0]), away
+    return home, away
+
+
 @router.post("/matches/{rid}/stats")
 async def attach_stats(rid: str, body: dict = Body(...), ctx: Ctx = Depends(guild_ctx)):
     """Add (or replace) a Football Fusion stat sheet on a match that already exists — for matches logged with only a
-    score. The match keeps its orientation: the report side that is the match's home team supplies the home score."""
+    score. The match keeps its orientation: the report side picked as the match's home team supplies the home score."""
     ctx.require("staff")
+    ctx.require_premium("records")
     mid = oid(rid)
     doc = await coll("matches").find_one({"_id": mid, "guild_id": ctx.guild_id})
     if not doc:
@@ -308,17 +326,16 @@ async def attach_stats(rid: str, body: dict = Body(...), ctx: Ctx = Depends(guil
     game["sport"] = "ff"
     teams = await coll("teams").find({"guild_id": ctx.guild_id}).to_list(None)
     names = {t["team_id"]: t["name"] for t in teams}
-    res = _ff_sides(game, teams, str(body.get("my_team") or ""), bool(body.get("flip")))
+    res = _ff_sides(game, teams, str(body.get("my_team") or ""), bool(body.get("flip")), body.get("picks"))
     sides = res["sides"]
-    mine = next((s for s in sides if s["team"] and s["team"]["team_id"] == doc.get("home_team_id")), None)
-    if not mine:  # the report doesn't name the match's team — fall back to the side that is a dashboard team
-        mine = next((s for s in sides if s["team"]), None)
-    if not mine:
-        raise HTTPException(422, {"errors": {"report": "Neither team in the report is a team in the dashboard — add them first."}})
-    theirs = sides[1] if mine is sides[0] else sides[0]
+    if isinstance(body.get("picks"), list):  # a side the dialog mapped onto one of our teams keeps its players there
+        ours = {s["name"]: s["team"]["name"] for s in sides if s["team"]}
+        for p in game.get("players") or []:
+            p["team"] = ours.get(str(p.get("team") or "").strip(), p.get("team"))
+    mine, theirs = _attach_sides(sides, doc.get("home_team_id"), doc.get("away_team_id"))
     hs, as_ = mine["score"], theirs["score"]
-    home_display = names.get(doc.get("home_team_id")) or mine["name"]
-    away_display = names.get(doc.get("away_team_id")) or doc.get("away_name") or theirs["name"]
+    home_display = names.get(doc.get("home_team_id")) or (mine["team"]["name"] if mine["team"] else mine["name"])
+    away_display = names.get(doc.get("away_team_id")) or doc.get("away_name") or (theirs["team"]["name"] if theirs["team"] else theirs["name"])
     game["score"] = {"home": home_display, "home_score": hs, "away": away_display, "away_score": as_}
     game.update(_period_fields(body))
     change = {"ff": game}
@@ -353,6 +370,8 @@ async def import_match(body: dict = Body(...), ctx: Ctx = Depends(guild_ctx)):
         picked = picked.astimezone(timezone.utc) if picked.tzinfo else picked.replace(tzinfo=timezone.utc)
 
     if sport == "ff":
+        # Only report parsing is Premium. Logging a basketball or football match from a box-score screenshot is free.
+        ctx.require_premium("records")
         try:
             game = parse_report(str(body.get("report") or ""))
         except ValueError as e:
@@ -412,6 +431,7 @@ async def ff_preview(body: dict = Body(...), ctx: Ctx = Depends(guild_ctx)):
     """Parse an FF report without saving anything, so the import dialog can show “Will submit X vs Y” and let the
     manager fix which team is theirs and flip the score before the match is written."""
     ctx.require("staff")
+    ctx.require_premium("records")
     try:
         game = parse_report(str(body.get("report") or ""))
     except ValueError as e:
@@ -482,6 +502,7 @@ async def ff_stats(stat: str = "", competition: str = "", season: str = "", week
 
     A report's own title line carries the period (“PFG || S2 Week 2”). It is read here rather than stored when the
     match was imported, so reports imported before these filters existed slice exactly like new ones."""
+    ctx.require_premium("records")
     matches, team_docs, teams, roster = await _ff_load(ctx, competition)
 
     periods = {str(m["_id"]): match_period(m.get("ff")) for m in matches}
@@ -532,6 +553,7 @@ async def ff_player(name: str = "", user_id: str = "", position: str = "", compe
 
     A row is identified exactly as Records groups it — by Discord id when the report linked the player, otherwise by
     name — and the same filters are applied, so the log adds up to the total the row shows."""
+    ctx.require_premium("records")
     matches, team_docs, teams, roster = await _ff_load(ctx, competition)
     periods = {str(m["_id"]): match_period(m.get("ff")) for m in matches}
     want_season, want_week = _int_param(season), _int_param(week)
@@ -617,6 +639,7 @@ def _day(d) -> str:
 
 @router.get("/activity")
 async def activity(period: str = "week", ctx: Ctx = Depends(guild_ctx)):
+    ctx.require_premium("activity")
     match = {"guild_id": ctx.guild_id}
     if period in ("day", "week"):
         match["date"] = {"$gte": _day(now() - timedelta(days=0 if period == "day" else 6))}
@@ -633,6 +656,7 @@ async def activity(period: str = "week", ctx: Ctx = Depends(guild_ctx)):
 
 @router.get("/memberstats")
 async def memberstats(days: int = 30, ctx: Ctx = Depends(guild_ctx)):
+    ctx.require_premium("memberstats")
     days = max(3, min(days, 90))
     start = _day(now() - timedelta(days=days - 1))
     snaps = await coll("member_snapshots").find({"guild_id": ctx.guild_id, "date": {"$gte": start}}).sort("date", 1).to_list(None)
@@ -691,6 +715,7 @@ async def backups(ctx: Ctx = Depends(guild_ctx)):
 @router.post("/backups")
 async def backup_create(body: dict = Body(...), ctx: Ctx = Depends(guild_ctx)):
     ctx.require("admin")
+    ctx.require_premium("backups")
     name = str(body.get("name", "")).strip()[:50]
     if not name:
         raise HTTPException(422, {"errors": {"name": "Required"}})
@@ -704,6 +729,7 @@ async def backup_create(body: dict = Body(...), ctx: Ctx = Depends(guild_ctx)):
 @router.post("/backups/{name}/restore")
 async def backup_restore(name: str, body: dict = Body(...), ctx: Ctx = Depends(guild_ctx)):
     ctx.require("admin")
+    ctx.require_premium("backups")
     mode = body.get("mode")
     if mode not in ("missing", "full"):
         raise HTTPException(422, "mode must be 'missing' or 'full'")
@@ -750,6 +776,7 @@ SECRET_FIELDS = {"url_enc", "token_hash", "access_token_enc"}
 @router.get("/export")
 async def export(collections: str = "", fmt: str = "json", ctx: Ctx = Depends(guild_ctx)):
     ctx.require("manager")
+    ctx.require_premium("export")
     wanted = [c for c in collections.split(",") if c] or EXPORTABLE
     bad = [c for c in wanted if c not in EXPORTABLE]
     if bad:

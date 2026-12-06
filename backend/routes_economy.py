@@ -17,5 +17,6 @@ router = APIRouter(prefix="/api/guilds/{gid}/economy", tags=["economy"])
 async def economy_report(ctx: Ctx = Depends(guild_ctx), days: int = 30):
     """Supply, faucet vs sink and per-game RTP. `days` bounds the flow/RTP window (1–365)."""
     ctx.require("manager")
+    ctx.require_premium("economy")
     days = max(1, min(int(days), 365))
     return await health(db_handle(), ctx.guild_id, days)

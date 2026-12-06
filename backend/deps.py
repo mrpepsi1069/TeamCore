@@ -1,6 +1,6 @@
 """backend/deps.py — authentication + per-server authorisation (runs server-side on EVERY request)."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 
 import httpx
@@ -8,6 +8,7 @@ from fastapi import Depends, HTTPException, Request
 
 from shared import settings as env
 from shared.access import has_level, level_from_discord
+from shared.premium_features import feature_label, premium_state
 from shared.security import hash_token
 from backend.db import coll
 from backend.util import now
@@ -76,10 +77,25 @@ class Ctx:
     guild_id: str
     level: str
     guild: dict          # the bot's cached `servers` document (name, icon, channels, roles…)
+    premium: dict = field(default_factory=dict)   # {active, build, expires_at, days_remaining}
 
     def require(self, need: str) -> None:
         if not has_level(self.level, need):
             raise HTTPException(403, f"This needs the '{need}' dashboard level (you have '{self.level}').")
+
+    @property
+    def is_premium(self) -> bool:
+        return bool(self.premium.get("active"))
+
+    def require_premium(self, feature: str) -> None:
+        """402 with a machine-readable code so the dashboard can show its upgrade panel, not a raw error."""
+        if self.is_premium:
+            return
+        raise HTTPException(402, {
+            "code": "premium_required",
+            "feature": feature,
+            "message": f"{feature_label(feature)} is part of TeamCore Premium.",
+        })
 
 
 async def guild_ctx(gid: str, session: dict = Depends(current_session), user: dict = Depends(current_user)) -> Ctx:
@@ -104,7 +120,9 @@ async def guild_ctx(gid: str, session: dict = Depends(current_session), user: di
         level = grant["level"] if grant else None
     if level is None:
         raise HTTPException(403, "You don't have dashboard access to this server. Ask an admin to grant it.")
-    return Ctx(user=user, session=session, guild_id=gid, level=level, guild=server)
+    pdoc = await coll("guilds").find_one({"guild_id": {"$in": query_ids}}, {"premium": 1, "premium_expires_at": 1})
+    return Ctx(user=user, session=session, guild_id=gid, level=level, guild=server,
+               premium=premium_state(pdoc))
 
 
 def ttl_stale(session: dict, seconds: int) -> bool:
