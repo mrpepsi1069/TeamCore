@@ -56,7 +56,10 @@ class Premium(commands.Cog):
         elif interaction.guild_id and db.is_connected():
             status = await get_premium_status(str(interaction.guild_id))
             if status["is_premium"]:
-                if status["expires_at"]:
+                if status.get("grace"):
+                    value = ("✅ Active during the launch window — every server has Premium until "
+                             f"{discord.utils.format_dt(status['expires_at'], 'd')}")
+                elif status["expires_at"]:
                     value = f"✅ Active — expires {discord.utils.format_dt(status['expires_at'], 'R')}"
                 else:
                     value = "✅ Active — lifetime"

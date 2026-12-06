@@ -426,3 +426,6 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .premium-price { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
 .premium-price span { border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; color: var(--text-2); font-size: 13px; }
 .premium-price span b { color: var(--text); }
+.premium-lock { display: grid; gap: 4px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent); color: var(--muted); }
+.premium-lock b { color: var(--text); font-weight: 600; }

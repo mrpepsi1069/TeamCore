@@ -76,6 +76,15 @@ command and its dashboard page are gated by the same key.
 A locked page still appears in the sidebar with a 🔒 and opens an upgrade panel listing the plans
 ($3 / $8 / $14 / $20 / $25). The API answers **402** with `{"code": "premium_required", "feature": …}`
 for the same routes, so the dashboard is a friendly face over an enforced rule, not a UI-only hide.
+In the import dialog only the Football Fusion report field is locked: the sport list marks it 🔒 Premium and
+the report box is replaced by the upgrade note, while logging a basketball or football match from its
+box-score screenshot stays a normal, fillable dialog. The same lock replaces the report box in a match's
+*Stat sheet & screenshots* edit dialog, where box-score screenshots stay free.
+
+A launch window can postpone the split: with `PREMIUM_GRACE_UNTIL=YYYY-MM-DD` set on the bot and the API,
+every server counts as Premium until that date (`"grace": true` in the API's premium block, and `/premium`
+says so), so deploying doesn't switch off features servers already use. Unset it and the gates apply.
+See **Deployment → E** for the rollout order.
 
 `/premium` shows this server's status (active/lifetime/expired) and the current prices;
 `/setpremium <server_id> [days]` (bot owner) grants or revokes it. `days=0` is lifetime.

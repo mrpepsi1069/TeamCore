@@ -40,3 +40,36 @@ Same as before (Koyeb etc.). **The start command changed** because the code move
 1. Back up: Atlas → **Backup/Export**, or the dashboard's **Data Export** (per server).
 2. Deploy the bot first (migrations run automatically and are safe to re-run), then the backend, then the frontend.
 3. Rotate any secret that was ever committed to git (an old `.env` in history counts).
+
+## E. Rolling out the Free/Premium split
+
+The gates ship on, so the first deploy of this build switches off — for every server at once — records
+parsing, the weekly digest, countdowns, stat channels, activity, member growth, backups, export, the casino,
+workflows, scheduled messages, league ops and bulk DMs. Everything team-first stays free: teams, rosters,
+matches (including logging one from a box-score screenshot), schedules, standings, moderation, polls,
+giveaways, embeds, verification, `/balance`, `/pay` and `/daily`.
+
+Order that doesn't leave anyone staring at a dead button:
+
+1. **Open a launch window first (recommended).** Set `PREMIUM_GRACE_UNTIL` to a date about 30 days out on
+   **both** the bot and the backend (`PREMIUM_GRACE_UNTIL=2027-01-06`). `premium_state()` in
+   `shared/premium_features.py` then counts every server as Premium until that date, so nothing is lost on
+   deploy day, and `/premium` says why it is unlocked. Unset the variable or let the date pass and the split
+   applies — no database change either way. If only *existing* servers should stay unlocked, skip the
+   variable and grant them one by one with `/setpremium <server_id> 30` (owner only).
+2. **Publish the dashboard and the backend together.** The API has to answer `402 premium_required` before
+   a browser draws a lock, or a gated page looks usable and fails on save. Then check one gated page signed
+   in as a free server: it should render the upgrade panel, not an error box.
+3. **Deploy the bot last.** It is what refuses the Discord commands (`/records`, `/countdown`, …); shipping
+   it after the API means a command never refuses before the page that explains why is live.
+4. **Announce before the date.** Post `/premium` (it lists what is unlocked, what is gated and the prices) in
+   each server or DM the owners, with the launch-window end date. The dashboard's upgrade panel and
+   `/premium` read the same catalogue, so the story matches what is enforced.
+5. **Watch the first week.** A `402` for a feature that should be free means a route got a `require_premium`
+   it shouldn't have — `grep -n require_premium backend/`. A command that stays free is simply missing from
+   `PREMIUM_COMMANDS`.
+
+**Rollback without a redeploy:** both sides read `PREMIUM_GRACE_UNTIL` at call time, so setting it to a
+future date re-opens everything; unsetting it closes it again. Reverting the commit and redeploying also
+works, but the window is faster and needs no build. Never set the window on the Premium build — it is
+unlocked anyway (`PREMIUM_BUILD=1`) and single-server.

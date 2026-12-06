@@ -13,20 +13,19 @@ async def is_premium_guild(guild_id: str) -> bool:
     if PREMIUM_BUILD:
         return True  # the single-server Premium build has nothing to gate
     guild = await db.get_guild(guild_id)
-    if not guild or not guild.get("premium"):
-        return False
-    state = premium_state(guild)
-    if not state["active"]:
+    state = premium_state(guild)  # a launch window counts as active here too
+    if state["active"]:
+        return True
+    if guild and guild.get("premium"):
         # Expired: clear the flag once so /premium shows the truth instead of an old date.
         await db.set_premium(guild_id, False, None)
-        return False
-    return True
+    return False
 
 
 async def get_premium_status(guild_id: str) -> dict:
     if PREMIUM_BUILD:
-        return {"is_premium": True, "expires_at": None, "days_remaining": None}
+        return {"is_premium": True, "expires_at": None, "days_remaining": None, "grace": False}
     guild = await db.get_guild(guild_id)
     state = premium_state(guild)
     return {"is_premium": state["active"], "expires_at": state["expires_at"],
-            "days_remaining": state["days_remaining"]}
+            "days_remaining": state["days_remaining"], "grace": state.get("grace", False)}

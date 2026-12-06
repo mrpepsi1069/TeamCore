@@ -88,24 +88,47 @@ def _aware(dt: datetime | None) -> datetime | None:
     return dt
 
 
+def _grace_deadline() -> datetime | None:
+    """`PREMIUM_GRACE_UNTIL` (ISO date or datetime, UTC) — a launch window where every server counts as Premium.
+
+    Set it while rolling the split out so a deploy doesn't switch off features servers already use; unset it
+    (or let the date pass) and the gates apply. Unset means off, so the default changes nothing.
+    """
+    raw = str(os.getenv("PREMIUM_GRACE_UNTIL", "")).strip()
+    if not raw:
+        return None
+    try:
+        return _aware(datetime.fromisoformat(raw.replace("Z", "+00:00")))
+    except ValueError:
+        return None
+
+
 def premium_state(doc: dict | None, now: datetime | None = None) -> dict:
     """Normalise a `guilds` document into the premium block both the bot and the API report.
 
     `active` is what every gate checks. The Premium build reports active with `build: True` so a
-    single-server deployment never needs a row in the database to work.
+    single-server deployment never needs a row in the database to work. `grace` is True while the launch
+    window is still open, so the bot and the dashboard can say why a server is unlocked.
     """
     if is_premium_build():
-        return {"active": True, "build": True, "expires_at": None, "days_remaining": None}
-    if not doc or not doc.get("premium"):
-        return {"active": False, "build": False, "expires_at": None, "days_remaining": None}
-    expires = _aware(doc.get("premium_expires_at"))
-    if not expires:
-        return {"active": True, "build": False, "expires_at": None, "days_remaining": None}
+        return {"active": True, "build": True, "expires_at": None, "days_remaining": None, "grace": False}
     now = now or datetime.now(timezone.utc)
-    if expires <= now:
-        return {"active": False, "build": False, "expires_at": expires, "days_remaining": 0}
-    return {"active": True, "build": False, "expires_at": expires,
-            "days_remaining": max((expires - now).days, 0)}
+    if doc and doc.get("premium"):
+        expires = _aware(doc.get("premium_expires_at"))
+        if not expires:
+            return {"active": True, "build": False, "expires_at": None, "days_remaining": None, "grace": False}
+        if expires > now:
+            return {"active": True, "build": False, "expires_at": expires,
+                    "days_remaining": max((expires - now).days, 0), "grace": False}
+    grace = _grace_deadline()
+    if grace and now < grace:
+        return {"active": True, "build": False, "expires_at": grace,
+                "days_remaining": max((grace - now).days, 0), "grace": True}
+    if doc and doc.get("premium"):
+        # A grant that ran out — keep its date so /premium can say when it ended.
+        return {"active": False, "build": False, "expires_at": _aware(doc.get("premium_expires_at")),
+                "days_remaining": 0, "grace": False}
+    return {"active": False, "build": False, "expires_at": None, "days_remaining": None, "grace": False}
 
 
 def feature_label(key: str) -> str:

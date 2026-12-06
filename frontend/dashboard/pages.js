@@ -497,10 +497,15 @@ async function rostersBody(el) {
 
 // ───────── matches: import a report, or log a box score from its screenshot ─────────
 const SPORT_NAMES = { ff: "Football Fusion", pb: "Practical Basketball", uf: "Ultimate Football" };
+// Parsing a Football Fusion report is the only Premium part of importing a match; a box-score screenshot is free.
+// The lock is shown on the option itself so nobody fills the whole dialog in and then eats a 402 from the API.
+const premiumLock = (title, body) => h("div", { class: "premium-lock" }, h("b", {}, title), h("span", {}, body));
 
 function openStatsImport(onSaved) {
   const teams = state.gmeta.teams || [];
-  const sport = h("select", {}, Object.entries(SPORT_NAMES).map(([v, l]) => opt(v, l)));
+  const reportsLocked = !state.premium?.active;
+  const sport = h("select", {}, Object.entries(SPORT_NAMES).map(([v, l]) =>
+    opt(v, reportsLocked && v === "ff" ? `${l} 🔒 Premium` : l)));
   const report = h("textarea", { rows: 9, maxLength: 20000, placeholder: "Paste the Football Fusion export here, or pick its file below." });
   const reportFile = h("input", { type: "file", accept: ".json,.txt,application/json,text/plain" });
   const reportFileNote = h("div", { class: "help" }, "Or pick the exported .json / .txt file — its text goes into the box above.");
@@ -581,8 +586,12 @@ function openStatsImport(onSaved) {
     if (primary) primary.textContent = "Import match";
   }
 
-  const ffFields = h("div", { class: "field" }, h("label", {}, "Game report"), report, reportFile, reportFileNote,
-    h("div", { class: "help" }, "Both Football Fusion exports work, pasted or uploaded: the long report, or “27 - 25 /// {…}”. Teams are matched by name against your dashboard teams — you will see what will be submitted before it is saved, and can set either side to “others” when it isn't in the dashboard."));
+  const ffFields = reportsLocked
+    ? h("div", { class: "field" }, h("label", {}, "Game report"),
+        premiumLock("🔒 Football Fusion reports need Premium",
+          "Parsing a report gives its per-player stat sheet and the season/week/team Records slices. Logging a match from its box-score screenshot is free — set the sport to Practical Basketball or Ultimate Football."))
+    : h("div", { class: "field" }, h("label", {}, "Game report"), report, reportFile, reportFileNote,
+        h("div", { class: "help" }, "Both Football Fusion exports work, pasted or uploaded: the long report, or “27 - 25 /// {…}”. Teams are matched by name against your dashboard teams — you will see what will be submitted before it is saved, and can set either side to “others” when it isn't in the dashboard."));
   const scoreFields = h("div", {},
     h("div", { class: "field" }, h("label", {}, "Your team"), home),
     h("div", { class: "field" }, h("label", {}, "Opponent"), away, awayName,
@@ -651,6 +660,10 @@ function openStatsImport(onSaved) {
         err.textContent = "";
         primary = btns[1];
         const ff = sport.value === "ff";
+        if (ff && reportsLocked) {
+          err.textContent = "Football Fusion reports need Premium. Switch the sport to Practical Basketball or Ultimate Football to log this match from its box-score screenshot.";
+          return;
+        }
         if (ff && !report.value.trim()) { err.textContent = "Paste the Football Fusion report or pick its .json / .txt file first."; return; }
         if (!ff && !shot) { err.textContent = "Attach the box-score screenshot first."; return; }
         if (ff && !parsed) {  // parse it first and show what would be submitted — nothing is saved yet

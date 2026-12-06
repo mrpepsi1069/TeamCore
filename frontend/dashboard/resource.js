@@ -83,6 +83,7 @@ function fieldInput(f, value) {
 // screenshots later from this same edit dialog — people often have the images before the export, or the other way round.
 function matchExtras(row) {
   const teams = state.gmeta.teams || [];
+  const reportLocked = !state.premium?.active;  // a stat sheet comes from a Football Fusion report; screenshots stay free
   const report = h("textarea", { rows: 7, maxLength: 20000, placeholder: "Paste the Football Fusion export, or pick its .json / .txt file." });
   const reportFile = h("input", { type: "file", accept: ".json,.txt,application/json,text/plain" });
   const reportNote = h("div", { class: "help" }, row.ff
@@ -182,7 +183,7 @@ function matchExtras(row) {
 
   const send = async () => {
     const notes = [];
-    const text = report.value.trim();
+    const text = reportLocked ? "" : report.value.trim();
     if (text) {
       // A save can beat the debounce, so make sure both pickers are filled before the answer is asked for.
       if (parsedFor !== text) showSides(await g("/matches/ff/preview", { method: "POST", body: { report: text } }), text);
@@ -195,12 +196,18 @@ function matchExtras(row) {
     return notes.filter(Boolean).join(" ");
   };
 
+  const reportField = reportLocked
+    ? h("div", { class: "field" }, h("label", {}, "Football Fusion export"),
+        h("div", { class: "premium-lock" }, h("b", {}, "🔒 Football Fusion stat sheets need Premium"),
+          h("span", {}, "The report's per-player numbers and the Records slices need Premium. Box-score screenshots stay free — add them below.")))
+    : h("div", { class: "field" }, h("label", {}, "Football Fusion export"), report, reportFile, reportNote);
+
   return {
     send,
     wrap: h("div", { class: "card tight" },
       h("h2", {}, "Stat sheet & screenshots"),
       h("p", { class: "help" }, "Logged this match without its stats? Add the Football Fusion export and the box-score images here. The match keeps its teams and date; the report's own score is applied to it."),
-      h("div", { class: "field" }, h("label", {}, "Football Fusion export"), report, reportFile, reportNote),
+      reportField,
       sides,
       h("div", { class: "field" }, h("label", {}, "Box-score screenshots"), shots, shotsNote),
       err),
