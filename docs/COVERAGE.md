@@ -91,6 +91,8 @@ See **Deployment → E** for the rollout order.
 
 The **Premium build** (`artifacts/teamcore-premium.zip`) is the same code with `PREMIUM_BUILD=1`:
 every gate passes, `/premium` reports "Premium build — every feature unlocked", and the bot leaves any
-server that is not `SINGLE_GUILD_ID`. Each customer gets their own `MONGODB_DB`.
+server that is not `SINGLE_GUILD_ID`. Each customer gets their own one database: the Premium build
+runs on **one MariaDB/MySQL database** (`DB_BACKEND=mysql`, `MYSQL_*`) — for example on Voltra — or on
+MongoDB if `DB_BACKEND=mongo`. See [DATABASE.md](DATABASE.md).
 
 Build both releases with `python scripts/build_release.py`.

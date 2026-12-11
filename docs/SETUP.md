@@ -1,6 +1,9 @@
 # Setup
 
 ## 1. MongoDB Atlas (free)
+
+> The Premium single-server build can use **one MariaDB/MySQL database** instead of Atlas — set
+> `DB_BACKEND=mysql` and the five `MYSQL_*` values. See [DATABASE.md](DATABASE.md).
 1. Create an account at <https://www.mongodb.com/cloud/atlas> → **Build a database → M0 (Free)**.
 2. **Database Access** → add a user with *read and write to any database*; save the password.
 3. **Network Access** → allow the IPs of your bot host **and** backend host. (Many PaaS hosts use changing IPs; `0.0.0.0/0` works but is only as safe as your password — use a long random one.)

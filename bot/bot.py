@@ -45,7 +45,7 @@ DM_SAFE_COMMANDS = {
     "botstats", "guilds", "join", "botkick", "globalannouncement", "setpremium",
 }
 
-# Commands that read/write the database. If MongoDB is down the old code "succeeded"
+# Commands that read/write the database. If the database is down the old code "succeeded"
 # silently (e.g. /league add created a Discord role but stored nothing).
 DB_COMMANDS = {
     "award", "award-remove", "awardcheck", "leaderboard", "ring-add", "ring-remove",

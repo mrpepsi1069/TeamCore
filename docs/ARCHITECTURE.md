@@ -19,7 +19,8 @@
 1. The browser sends `Authorization: Bearer <session token>` — never a bot token.
 2. `backend/deps.py` verifies the session, confirms the user is in that server (Discord's guild list), that the bot is in it, and computes their level (see below).
 3. The request is validated against `shared/resources.py` (unknown fields are dropped — a client can't set `guild_id`).
-4. MongoDB is updated, always scoped by `guild_id`.
+4. The database is updated, always scoped by `guild_id`. It is MongoDB by default; the Premium
+   single-server build can use one MariaDB/MySQL database instead (see [DATABASE.md](DATABASE.md)).
 5. If Discord must change (post a poll, create a channel…), a **job** is written to `bot_jobs`. The bot (the only holder of the token) claims it atomically, runs it, and writes the result; the API waits up to 10 s and returns it. If the bot is offline the job stays queued and the UI says so. A few jobs are fire-and-forget (`wait=0`) because the database write is the source of truth — a suggestion decision is stored first and only then does the bot edit the Discord message, so it stands even with the bot offline.
 6. An `audit_logs` entry is written.
 

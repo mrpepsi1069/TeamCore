@@ -1,6 +1,6 @@
 # Deployment
 
-You deploy three independent pieces. They only meet in MongoDB.
+You deploy three independent pieces. They only meet in the database: MongoDB for the Free build, one MariaDB/MySQL database for the Premium build (see [DATABASE.md](DATABASE.md)).
 
 ## A. Frontend (static)
 
@@ -21,7 +21,7 @@ Cloudflare Pages, Netlify, Vercel etc.: publish the `frontend/` folder (no build
 ## B. Backend (FastAPI)
 Any Python host (Render, Railway, Fly.io, a VPS…). Install `backend/requirements.txt`.
 * Start command: `uvicorn backend.main:app --host 0.0.0.0 --port $PORT`
-* Environment: `MONGODB_URI`, `MONGODB_DB`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `BACKEND_URL`, `FRONTEND_URL`, `DATA_ENCRYPTION_KEY` (+ optional `ALLOWED_ORIGINS`, `SESSION_TTL_DAYS`).
+* Environment: `MONGODB_URI`, `MONGODB_DB`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `BACKEND_URL`, `FRONTEND_URL`, `DATA_ENCRYPTION_KEY` (+ optional `ALLOWED_ORIGINS`, `SESSION_TTL_DAYS`). The Premium build instead sets `DB_BACKEND=mysql` and the five `MYSQL_*` values.
 * Box-score screenshots (optional): stored in the `match_shots` collection — one document per match holding every image (up to 8), with the first mirrored in the older fields — and posted with the result. The browser shrinks each to at most 1600 px / JPEG before upload. No OCR service, key or system package is involved. If you ever clear old matches manually, delete their `match_shots` rows too.
 * **Do not** set `DISCORD_TOKEN` here. Serve it over HTTPS only (Discord requires an HTTPS redirect URI outside localhost).
 * Free hosts sleep when idle — the first request after a nap takes ~30 s. The site shows a loading state; use a paid instance for production.
@@ -31,7 +31,7 @@ Any Python host (Render, Railway, Fly.io, a VPS…). Install `backend/requiremen
 Same as before (Koyeb etc.). **The start command changed** because the code moved into `/bot`:
 * Install: `pip install -r bot/requirements.txt`
 * Run: `python bot/bot.py`
-* Environment: `DISCORD_TOKEN`, `MONGODB_URI` (or `DATABASE_URL`), `PORT`.
+* Environment: `DISCORD_TOKEN`, `MONGODB_URI` (or `DATABASE_URL`), `PORT`. The Premium build uses `MYSQL_*` instead and sets `DB_BACKEND=mysql`.
 * Enable the **Server Members Intent** in the Developer Portal (already required before).
 * On first start it applies migrations 1-4 and publishes each server's channels/roles to the dashboard.
 * Cash (`/balance`, `/pay`, `/casino`) is owned by the bot: balances in `economy_accounts`, an append-only ledger in `economy_transactions` (unique transaction ids), pending games in `casino_games`. The website only reads balances for the Members page, so restarting either side never changes anyone's Cash.

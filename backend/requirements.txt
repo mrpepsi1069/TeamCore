@@ -1,6 +1,7 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
 pymongo>=4.9          # PyMongo's asynchronous API (AsyncMongoClient)
+aiomysql>=0.2         # only used when DB_BACKEND=mysql (one MariaDB database); harmless otherwise
 httpx>=0.27
 cryptography>=42
 python-dotenv>=1.0

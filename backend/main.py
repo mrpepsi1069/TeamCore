@@ -83,16 +83,22 @@ async def health():
 
 @app.get("/health/db")
 async def health_db():
-    """Which database is this API reading, and has the bot written to it? (No secrets: only the database name,
-    the first two labels of the cluster address, and counts.) Use it to confirm the bot and website share one database."""
+    """Which database is this API reading, and has the bot written to it? (No secrets: the backend type,
+    the database name, a short host hint and counts.) Use it to confirm the bot and website share one database."""
     from urllib.parse import urlparse
     from backend.util import ser
+    from shared.dbconfig import backend_name, mysql_config
     d = db.db()
-    host = (urlparse(settings.MONGODB_URI or "").hostname or "").split(".")
+    if backend_name() == "mysql":
+        name, hint = mysql_config()["database"], mysql_config()["host"].split(".")[0]
+    else:
+        host = (urlparse(settings.MONGODB_URI or "").hostname or "").split(".")
+        name, hint = settings.DB_NAME, ".".join(host[:2])
     hb = await d.servers.find_one({"guild_id": "_bot"}, {"heartbeat": 1})
     return {
-        "database": settings.DB_NAME,
-        "cluster_hint": ".".join(host[:2]),
+        "backend": backend_name(),
+        "database": name,
+        "cluster_hint": hint,
         "servers_synced": await d.servers.count_documents({"guild_id": {"$ne": "_bot"}}),
         "bot_last_seen": ser(hb["heartbeat"]) if hb and hb.get("heartbeat") else None,
     }

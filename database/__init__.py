@@ -1,4 +1,8 @@
-"""database.py — Async MongoDB wrapper using Motor."""
+"""database.py — the data layer. MongoDB (Motor) by default, or one MariaDB/MySQL database.
+
+`DB_BACKEND` (or a MYSQL_HOST) selects the MariaDB store in database/sqlstore.py. Both expose the
+same small document API, so every helper below and every caller works unchanged. See docs/DATABASE.md.
+"""
 
 import os
 from datetime import datetime, timezone
@@ -9,18 +13,38 @@ try:
 except ImportError:  # the website backend imports this package for database.teams/schema but uses PyMongo's async client, not Motor
     AsyncIOMotorClient = None
 
+from shared.dbconfig import backend_name, mysql_config
+
 _client = None
 _db = None
 
 
 async def initialize() -> bool:
-    """Connect to MongoDB. Returns True on success.
+    """Connect to the configured database. Returns True on success.
 
     On failure `_db` is reset to None so every helper below degrades cleanly
     (and the bot can tell users the database is unavailable) instead of each
     call blocking for the full server-selection timeout and then raising.
     """
     global _client, _db
+    if backend_name() == "mysql":
+        from database.sqlstore import SqlStore
+        try:
+            store = SqlStore(mysql_config())
+            await store.connect()
+        except Exception as e:
+            print(f"❌ MariaDB connection failed: {e}")
+            print("⚠️  Continuing without database")
+            _client = _db = None
+            return False
+        _client, _db = None, store
+        await _create_indexes()
+        try:
+            await run_migrations()
+        except Exception as e:
+            print(f"⚠️ Migration error: {e}")
+        return True
+
     if AsyncIOMotorClient is None:
         raise RuntimeError("motor is not installed — run: pip install -r bot/requirements.txt")
     url = os.getenv("DATABASE_URL") or os.getenv("MONGODB_URI")
