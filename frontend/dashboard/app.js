@@ -274,7 +274,7 @@ function buildShell() {
 function premiumPanel(key) {
   const feature = state.features.find((f) => f.key === PAGE_FEATURE[key]);
   const rows = state.features.filter((f) => f.tier === "premium" && f.key !== PAGE_FEATURE[key]);
-  const plans = [["1 month", "$3"], ["3 months", "$8"], ["6 months", "$14"], ["12 months", "$20"], ["Lifetime", "$25"]];
+  const plans = [["Monthly", "$3.99"], ["6 months", "$14.99"], ["Yearly", "$19.99"], ["Lifetime", "$29.99"]];
   return h("div", { class: "content" },
     h("div", { class: "page-head" },
       h("div", { class: "kicker" }, "TeamCore Premium"),

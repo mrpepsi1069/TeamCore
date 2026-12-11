@@ -34,6 +34,8 @@ LOG_LEAVES_CHANNEL_ID = _int_env("LOG_LEAVES_CHANNEL_ID", 1575685127361527959)
 LOG_ERRORS_CHANNEL_ID = _int_env("LOG_ERRORS_CHANNEL_ID", 1575685127361527960)
 
 SUPPORT_SERVER_URL = os.getenv("SUPPORT_SERVER_URL", "https://discord.gg/3cWdPsCPC8")
+# Where the dashboard lives (the same FRONTEND_URL the API uses). /dashboard links here.
+DASHBOARD_URL = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
 
 # Permissions the bot actually needs, instead of requesting Administrator (8):
 # create invites, kick, ban, manage channels, manage server, add reactions, view
@@ -63,16 +65,16 @@ PREMIUM_BUILD   = _bool_env("PREMIUM_BUILD", False)
 SINGLE_GUILD_ID = _int_env("SINGLE_GUILD_ID", 0)
 
 PREMIUM = {
-    "price":    3,          # 1 month, USD
+    "price":    3.99,       # 1 month, USD
     "currency": "USD",
+    # (name, price, how it is billed) — shown by /premium and on the dashboard
     "plans": [
-        ("1 Month", "$3"),
-        ("3 Months", "$8"),
-        ("6 Months", "$14"),
-        ("12 Months", "$20"),
-        ("Lifetime", "$25"),
+        ("Monthly", "$3.99", "Billed monthly."),
+        ("6 Months", "$14.99", "Billed every 6 months."),
+        ("Yearly", "$19.99", "Billed annually."),
+        ("Lifetime", "$29.99", "Bot license — switch bots any time. No refunds."),
     ],
-    "command_price": 5,
+    "command_price": 1.49,   # per extra custom command, USD
     "features": [
         "Football Fusion report parsing + Records",
         "Automatic weekly leaders digest",

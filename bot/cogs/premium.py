@@ -24,8 +24,8 @@ class Premium(commands.Cog):
         )
         embed.add_field(
             name="💰 Pricing Plans",
-            value="\n".join(f"**{name}** — {price}" for name, price in PREMIUM["plans"])
-            + f"\n**Additional custom command** — ${PREMIUM['command_price']}",
+            value="\n".join(f"**{name}** — {price}\n{note}" for name, price, note in PREMIUM["plans"])
+            + f"\n\n**Additional custom command** — ${PREMIUM['command_price']}",
             inline=False,
         )
         embed.add_field(

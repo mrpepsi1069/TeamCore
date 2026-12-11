@@ -74,7 +74,7 @@ command and its dashboard page are gated by the same key.
 | `bulk_dm` | `/dmmembers` | — |
 
 A locked page still appears in the sidebar with a 🔒 and opens an upgrade panel listing the plans
-($3 / $8 / $14 / $20 / $25). The API answers **402** with `{"code": "premium_required", "feature": …}`
+($3.99 monthly / $14.99 every 6 months / $19.99 yearly / $29.99 lifetime, no refunds). The API answers **402** with `{"code": "premium_required", "feature": …}`
 for the same routes, so the dashboard is a friendly face over an enforced rule, not a UI-only hide.
 In the import dialog only the Football Fusion report field is locked: the sport list marks it 🔒 Premium and
 the report box is replaced by the upgrade note, while logging a basketball or football match from its

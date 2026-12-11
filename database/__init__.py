@@ -6,6 +6,7 @@ same small document API, so every helper below and every caller works unchanged.
 
 import os
 from datetime import datetime, timezone
+from pathlib import Path
 from bson import ObjectId
 
 try:
@@ -17,6 +18,11 @@ from shared.dbconfig import backend_name, mysql_config
 
 _client = None
 _db = None
+
+
+def env_file() -> str:
+    """The path the bot reads its `.env` from: the repo root, next to `bot/`."""
+    return str(Path(__file__).resolve().parent.parent / ".env")
 
 
 async def initialize() -> bool:
@@ -49,7 +55,10 @@ async def initialize() -> bool:
         raise RuntimeError("motor is not installed — run: pip install -r bot/requirements.txt")
     url = os.getenv("DATABASE_URL") or os.getenv("MONGODB_URI")
     if not url:
-        print("❌ DATABASE_URL is not set")
+        print("❌ No database configured: MONGODB_URI is empty and MYSQL_* is not set")
+        print(f"   DB_BACKEND={os.getenv('DB_BACKEND') or '(unset)'} — the Premium build needs "
+              "DB_BACKEND=mysql plus MYSQL_HOST, MYSQL_DB, MYSQL_USER and MYSQL_PASSWORD")
+        print(f"   The bot reads {env_file()}, and that file must be named .env (not .env.example)")
         print("⚠️  Continuing without database")
         _client = _db = None
         return False

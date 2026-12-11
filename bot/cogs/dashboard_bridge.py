@@ -13,9 +13,11 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import discord
+from discord import app_commands
 from discord.ext import commands, tasks
 
 import database as db
+from config import DASHBOARD_URL
 from shared.jobs import DONE, FAILED, PENDING, RUNNING
 from utils.schedule import record_schedule
 
@@ -52,12 +54,30 @@ class DashboardBridge(commands.Cog):
         self._debounce: dict[int, asyncio.Task] = {}
         self._worker_task: asyncio.Task | None = None
         self._ticks = 0
+        self._poll_notice = False             # print the polling notice once, not every wake-up
         self._bg: set[asyncio.Task] = set()   # background work that must outlive the job (mass DMs)
         self.heartbeat.start()
         self.resync.start()
 
     async def cog_load(self):
         self._worker_task = asyncio.create_task(self._worker())
+
+    # ── /dashboard ──────────────────────────────────────────
+    @app_commands.command(name="dashboard", description="Get the link to the TeamCore dashboard")
+    async def dashboard(self, interaction: discord.Interaction):
+        if not DASHBOARD_URL:
+            return await interaction.response.send_message(
+                "❌ No dashboard link is set on this bot. Put `FRONTEND_URL=https://your-dashboard` in the bot's "
+                "`.env` file, then restart.", ephemeral=True)
+        url = f"{DASHBOARD_URL}/dashboard/"
+        embed = discord.Embed(
+            title="🖥️ TeamCore Dashboard",
+            description=f"Sign in with Discord to manage this server:\n{url}",
+            color=0x5865F2,
+        )
+        view = discord.ui.View()
+        view.add_item(discord.ui.Button(label="Open Dashboard", style=discord.ButtonStyle.link, url=url, emoji="🖥️"))
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
     def cog_unload(self):
         self.heartbeat.cancel()
@@ -76,6 +96,8 @@ class DashboardBridge(commands.Cog):
 
     async def publish_all(self, only_missing: bool = False) -> tuple[int, int]:
         """Publish every server the bot is in. Returns (published, total)."""
+        if not db.is_connected():  # a database that is down must not crash this background task
+            return 0, 0
         guilds = list(self.bot.guilds)
         if only_missing:
             known = set(await db.col("servers").distinct("guild_id"))
@@ -98,6 +120,7 @@ class DashboardBridge(commands.Cog):
                 await db.initialize()  # database was down at startup — try again
             except Exception as e:
                 print(f"⚠️ Database still unavailable: {e}")
+            if not db.is_connected():
                 return
         done, total = await self.publish_all(only_missing=(self._ticks % 36 != 0))
         if total:
@@ -198,7 +221,11 @@ class DashboardBridge(commands.Cog):
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # change streams unsupported / connection blip: poll slowly instead
-                print(f"ℹ️ job watcher fell back to polling ({type(e).__name__}: {e})")
+                if not self._poll_notice:
+                    self._poll_notice = True
+                    why = ("MariaDB/MySQL has no change streams"
+                           if getattr(db.handle(), "backend", "") == "mysql" else f"{type(e).__name__}: {e}")
+                    print(f"ℹ️ job watcher: polling instead of change streams ({why})")
                 try:
                     await asyncio.sleep(min(backoff, 15))
                     await self._drain()
