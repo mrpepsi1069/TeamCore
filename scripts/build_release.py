@@ -85,8 +85,8 @@ PREMIUM_BUILD=1
 DISCORD_CLIENT_ID=
 DISCORD_CLIENT_SECRET=
 BACKEND_URL=http://localhost:8000
-# The public URL of your dashboard site — /dashboard needs it, and the API uses it for login redirects
-# and CORS. Leave it empty and /dashboard says the link is not set.
+# The public URL of your dashboard site — the API uses it for login redirects and CORS.
+# /dashboard does not read it; that link is fixed in bot/config.py.
 FRONTEND_URL=
 DATA_ENCRYPTION_KEY=
 BOT_OWNER_ID=
@@ -114,9 +114,8 @@ there is no upgrade prompt and nothing to purchase.
    * `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DB`, `MYSQL_USER`, `MYSQL_PASSWORD` — copy them from your host's
      database page. `DB_BACKEND=mysql` is already set.
    * `FRONTEND_URL` — the public URL of your dashboard site (for example
-     `https://dashboard.example.com`, no trailing slash). `/dashboard` sends members here, and the API
-     uses it for the login redirect and CORS. It ships empty, so set it; until then `/dashboard` tells
-     the member that the link is not set.
+     `https://dashboard.example.com`, no trailing slash). The API uses it for the login redirect and
+     CORS. `/dashboard` does not read it: that link is fixed in `bot/config.py`.
 2. `pip install -r requirements.txt` (this includes `aiomysql`, the MySQL driver).
 3. Bot: `python bot/bot.py`.
    The first start creates its own tables (`tc_docs`, `tc_indexes`, `tc_unique`) and indexes in that

@@ -34,8 +34,9 @@ LOG_LEAVES_CHANNEL_ID = _int_env("LOG_LEAVES_CHANNEL_ID", 1575685127361527959)
 LOG_ERRORS_CHANNEL_ID = _int_env("LOG_ERRORS_CHANNEL_ID", 1575685127361527960)
 
 SUPPORT_SERVER_URL = os.getenv("SUPPORT_SERVER_URL", "https://discord.gg/3cWdPsCPC8")
-# Where the dashboard lives (the same FRONTEND_URL the API uses). /dashboard links here.
-DASHBOARD_URL = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+# Where the dashboard lives. Hard-coded, so /dashboard is the same link on every install and after
+# every restart. It does not read FRONTEND_URL: a stale host value can then never show up again.
+DASHBOARD_URL = "https://mrpepsi1069.github.io/TeamCore/dashboard"
 
 # Permissions the bot actually needs, instead of requesting Administrator (8):
 # create invites, kick, ban, manage channels, manage server, add reactions, view

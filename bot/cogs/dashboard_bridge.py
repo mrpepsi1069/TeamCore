@@ -61,15 +61,13 @@ class DashboardBridge(commands.Cog):
 
     async def cog_load(self):
         self._worker_task = asyncio.create_task(self._worker())
+        print(f"🖥️ /dashboard will post {DASHBOARD_URL}")
 
     # ── /dashboard ──────────────────────────────────────────
+    # The link is fixed in config.py (DASHBOARD_URL), so it cannot pick up a stale host value.
     @app_commands.command(name="dashboard", description="Get the link to the TeamCore dashboard")
     async def dashboard(self, interaction: discord.Interaction):
-        if not DASHBOARD_URL:
-            return await interaction.response.send_message(
-                "❌ No dashboard link is set on this bot. Put `FRONTEND_URL=https://your-dashboard` in the bot's "
-                "`.env` file, then restart.", ephemeral=True)
-        url = f"{DASHBOARD_URL}/dashboard/"
+        url = DASHBOARD_URL
         embed = discord.Embed(
             title="🖥️ TeamCore Dashboard",
             description=f"Sign in with Discord to manage this server:\n{url}",

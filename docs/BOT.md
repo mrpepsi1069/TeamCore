@@ -41,7 +41,7 @@ Slash commands are synced automatically on startup. `bot.py` is the single entry
 | `/ping` | Check latency | Everyone |
 | `/help` | Show command list | Everyone |
 | `/invite` | Get bot invite link | Everyone |
-| `/dashboard` | Get the link to the TeamCore dashboard (`FRONTEND_URL`) | Everyone |
+| `/dashboard` | Get the link to the TeamCore dashboard (`https://mrpepsi1069.github.io/TeamCore/dashboard`) | Everyone |
 | `/bold <text>` | Convert text to bold Unicode | Everyone |
 | `/randomnumber <min> <max>` | Random number | Everyone |
 | `/flipcoin` | Flip a coin | Everyone |
