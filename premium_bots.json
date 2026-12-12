@@ -1,6 +1,6 @@
 [
   {
-    "guild_id": "",
+    "guild_id": "1580794076368736416",
     "name": "TeamCore Premium",
     "premium": true,
     "note": "Servers that are Premium. Put each server's (guild) ID in \"guild_id\" — in Discord, right-click the server, Copy Server ID. Only that ID unlocks the server. \"name\" is shown in the dashboard's server card and as a double check in the bot log; it never unlocks anything. The bot prints the exact line to paste at startup."
