@@ -6,7 +6,7 @@ from zoneinfo import available_timezones
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from shared.access import DANGEROUS_BITS, has_level, level_from_discord
-from shared.premium_features import catalogue, premium_bot, premium_state
+from shared.premium_features import catalogue, premium_bot, premium_by_bot, premium_state, unlocked_state
 from shared.resources import F, RESOURCES, ValidationError, clean_value, public_spec
 from shared import settings as env
 from backend import audit, bridge
@@ -52,7 +52,7 @@ async def my_guilds(refresh: bool = False, session: dict = Depends(current_sessi
     bot_name = (known["name"] if known and known["name"] else hb.get("bot_name"))
     bot_info = {"last_seen": ser(last_seen) if last_seen else None, "online": bool(last_seen and now() - last_seen < timedelta(minutes=3)),
                 "servers_synced": await coll("servers").count_documents({"guild_id": {"$ne": "_bot"}}),
-                "name": bot_name, "premium": known is not None}
+                "name": bot_name, "premium": premium_by_bot(hb)}
     grants = {g["guild_id"]: g["level"] for g in await coll("dashboard_permissions").find({"guild_id": {"$in": ids}, "user_id": session["user_id"]}).to_list(None)}
     prem_rows = await coll("guilds").find({"guild_id": {"$in": ids}}, {"guild_id": 1, "premium": 1, "premium_expires_at": 1}).to_list(None)
     prem = {str(r["guild_id"]): premium_state(r) for r in prem_rows}
@@ -65,10 +65,13 @@ async def my_guilds(refresh: bool = False, session: dict = Depends(current_sessi
         # Display name only: the name in premium_bots.json when the ID matches, else the bot's own username.
         display = (known["name"] if known and known["name"] else None) or doc.get("bot_name") or bot_name
         name = display if has_bot else None
+        state = prem.get(str(g["id"]), premium_state(None))
+        if not state["active"] and premium_by_bot(doc):
+            state = unlocked_state()   # the Premium bot in this server unlocks it, no row and no ID needed
         if level:
             out.append({**g, "level": level, "bot_present": has_bot,
                         "bot_name": name, "member_count": doc.get("member_count"),
-                        "premium": prem.get(str(g["id"]), premium_state(None)),
+                        "premium": state,
                         "invite_url": None if has_bot else f"https://discord.com/oauth2/authorize?client_id={env.DISCORD_CLIENT_ID}&scope=bot%20applications.commands&permissions=1099784744055&guild_id={g['id']}"})
     out.sort(key=lambda g: (not g["bot_present"], g["name"].lower()))
     return {"guilds": out, "bot": bot_info}

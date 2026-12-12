@@ -38,18 +38,17 @@ So the directory is as fresh as the last sync, and a role edit for someone missi
 The dashboard writes `gametime_create` / `times_create`; the bot builds **the same embed and buttons the slash commands use** (both cogs export their embed builder, so the two paths can't drift) and posts into `guild_config.gametime_channel`. Either path then records the message link through `bot/utils/schedule.py`, so the page's recent list shows dashboard and Discord polls together. Gametime DMs to the pinged role run as a background task after the job has answered — one message per member is far slower than the 10 s the browser waits.
 
 ## Which bot is in a server
-`premium_bots.json` in the repo root lists the bot deployments; the first entry is **TeamCore Premium**. The bot
-writes its Discord user ID and username into every `servers` document it publishes (`bot_id`, `bot_name`) and into
-the `_bot` heartbeat. Nothing else is stored: there is no separate premium flag to drift out of step.
+The bot writes its Discord user ID, username and whether it is the Premium build into every `servers` document it
+publishes (`bot_id`, `bot_name`, `premium_build`) and into the `_bot` heartbeat.
 
-The **ID is the only key**. The API matches `bot_id` against the file; the name is never matched, so a bot that
-is renamed cannot unlock Premium, and an entry without an `id` unlocks nothing. The listed `name` is display text
-for the server card only: `TeamCore Premium · admin access`. A Premium build whose ID is not in the file prints
-the exact line to paste at startup.
+**A Premium build unlocks every server it is in, by itself.** `shared/premium_features.premium_by_bot()` reads
+`servers.premium_build`, so the dashboard shows the server as Premium with nothing to configure — no ID to paste,
+no row in the database, and no `PREMIUM_BUILD` needed on the API host (the API reads the bot's own report).
 
-A server with a listed bot ID is also **unlocked**: `backend/deps.py` checks `servers.bot_id` against the file, so
-the paid bot is the proof of purchase and the API host does not need `PREMIUM_BUILD` set. A `guilds.premium` row
-still works and still expires.
+`premium_bots.json` in the repo root is **optional**: a Discord ID listed there also unlocks its server, and its
+`name` is the display text for the server card (`TeamCore Premium · admin access`). The name is never matched, so a
+renamed bot keeps its unlock and a bot that takes a listed name gains nothing. A `guilds.premium` row still works
+and still expires.
 
 ## Access levels
 | Level | Who |

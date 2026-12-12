@@ -12,9 +12,11 @@ from pathlib import Path
 FREE = "free"
 PREMIUM = "premium"
 
-# The bots the dashboard knows. `premium_bots.json` in the repo root holds them, first entry
-# "TeamCore Premium". Each bot publishes its own Discord ID and name into `servers` (bot_id, bot_name), and
-# the Premium unlock matches that ID here — never the name, so a rename cannot unlock paid features.
+# The Premium unlock has two rules, and neither depends on the bot's name:
+#   1. the bot says it is the Premium build — it publishes `premium_build` into `servers` and the heartbeat,
+#      so the server it is in is unlocked with nothing to set up (the usual case),
+#   2. or its Discord ID is listed in `premium_bots.json` (repo root) — optional, for extra bots.
+# Each bot also publishes its own Discord ID and name into `servers` (bot_id, bot_name); the name is display text.
 BOTS_FILE = Path(__file__).resolve().parent.parent / "premium_bots.json"
 _bots_cache: list[dict] | None = None
 
@@ -63,6 +65,23 @@ def premium_bot(bot_id: str | int | None) -> dict | None:
 def is_premium_bot(bot_id: str | int | None) -> bool:
     """True when this Discord bot ID is listed in premium_bots.json. The name never counts."""
     return premium_bot(bot_id) is not None
+
+
+def premium_by_bot(server: dict | None) -> bool:
+    """True when the bot running in this server is a Premium one.
+
+    The bot publishes `premium_build: true` into every `servers` document it writes (and into the `_bot`
+    heartbeat) when it runs the Premium build. So a paid deployment unlocks its own server with nothing to
+    paste anywhere. A listed Discord ID also counts, for extra bots. The bot's name is never checked.
+    """
+    if not server:
+        return False
+    return bool(server.get("premium_build")) or is_premium_bot(server.get("bot_id"))
+
+
+def unlocked_state() -> dict:
+    """The premium block for a server that is unlocked by its bot (not by a dated grant)."""
+    return {"active": True, "build": True, "expires_at": None, "days_remaining": None, "grace": False}
 
 
 # key -> (label, tier, blurb). The dashboard serves this to the browser so the lock badges and the
@@ -166,7 +185,7 @@ def premium_state(doc: dict | None, now: datetime | None = None) -> dict:
     window is still open, so the bot and the dashboard can say why a server is unlocked.
     """
     if is_premium_build():
-        return {"active": True, "build": True, "expires_at": None, "days_remaining": None, "grace": False}
+        return unlocked_state()
     now = now or datetime.now(timezone.utc)
     if doc and doc.get("premium"):
         expires = _aware(doc.get("premium_expires_at"))

@@ -19,7 +19,6 @@ from discord.ext import commands, tasks
 import database as db
 from config import DASHBOARD_URL, PREMIUM_BUILD
 from shared.jobs import DONE, FAILED, PENDING, RUNNING
-from shared.premium_features import premium_bot_ids
 from utils.schedule import record_schedule
 
 
@@ -32,12 +31,12 @@ def _now():
 
 
 def identity(bot) -> dict:
-    """Who this bot is. The dashboard matches `bot_id` against premium_bots.json — that ID is the only
-    Premium unlock rule — and shows `bot_name` in the server card."""
+    """Who this bot is. The dashboard shows `bot_name` in the server card, and unlocks the server when
+    `premium_build` is true or when `bot_id` is listed in premium_bots.json. The name never unlocks anything."""
     me = getattr(bot, "user", None)
     if me is None:
         return {}
-    return {"bot_name": me.name, "bot_id": str(me.id)}
+    return {"bot_name": me.name, "bot_id": str(me.id), "premium_build": bool(PREMIUM_BUILD)}
 
 
 def _label(value, limit: int = 80) -> str:
@@ -163,10 +162,8 @@ class DashboardBridge(commands.Cog):
 
     @commands.Cog.listener()
     async def on_ready(self):
-        me = self.bot.user
-        if PREMIUM_BUILD and me is not None and str(me.id) not in premium_bot_ids():
-            print(f"ℹ️ Add this bot to premium_bots.json so a rename cannot break it — "
-                  f'{{"id": "{me.id}", "name": "{me.name}", "premium": true}}')
+        if PREMIUM_BUILD:
+            print(f"🔓 Premium build: every server this bot is in ({self.bot.user}) is unlocked")
         if not db.is_connected():
             print("⚠️ Dashboard sync skipped: database not connected (will retry automatically).")
             return
