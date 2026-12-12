@@ -42,8 +42,8 @@ async def my_guilds(refresh: bool = False, session: dict = Depends(current_sessi
     guilds = await refreshed_guilds(session, force=refresh)
     ids = [g["id"] for g in guilds]
     present = {s["guild_id"]: s for s in await coll("servers").find(
-        {"guild_id": {"$in": ids}}, {"guild_id": 1, "member_count": 1, "bot_name": 1, "bot_id": 1, "bot_premium": 1}).to_list(None)}
-    hb = await coll("servers").find_one({"guild_id": "_bot"}, {"heartbeat": 1, "bot_name": 1, "bot_id": 1, "bot_premium": 1})
+        {"guild_id": {"$in": ids}}, {"guild_id": 1, "member_count": 1, "bot_name": 1, "bot_id": 1}).to_list(None)}
+    hb = await coll("servers").find_one({"guild_id": "_bot"}, {"heartbeat": 1, "bot_name": 1, "bot_id": 1})
     hb = hb or {}
     last_seen = hb.get("heartbeat")
     # Which bot this deployment runs: the bot writes its own Discord ID and name (bot/cogs/dashboard_bridge.py).
@@ -52,7 +52,7 @@ async def my_guilds(refresh: bool = False, session: dict = Depends(current_sessi
     bot_name = (known["name"] if known and known["name"] else hb.get("bot_name"))
     bot_info = {"last_seen": ser(last_seen) if last_seen else None, "online": bool(last_seen and now() - last_seen < timedelta(minutes=3)),
                 "servers_synced": await coll("servers").count_documents({"guild_id": {"$ne": "_bot"}}),
-                "name": bot_name, "premium": bool(hb.get("bot_premium")) or known is not None}
+                "name": bot_name, "premium": known is not None}
     grants = {g["guild_id"]: g["level"] for g in await coll("dashboard_permissions").find({"guild_id": {"$in": ids}, "user_id": session["user_id"]}).to_list(None)}
     prem_rows = await coll("guilds").find({"guild_id": {"$in": ids}}, {"guild_id": 1, "premium": 1, "premium_expires_at": 1}).to_list(None)
     prem = {str(r["guild_id"]): premium_state(r) for r in prem_rows}
@@ -67,8 +67,7 @@ async def my_guilds(refresh: bool = False, session: dict = Depends(current_sessi
         name = display if has_bot else None
         if level:
             out.append({**g, "level": level, "bot_present": has_bot,
-                        "bot_name": name, "bot_premium": bool(doc.get("bot_premium")) or known is not None,
-                        "member_count": doc.get("member_count"),
+                        "bot_name": name, "member_count": doc.get("member_count"),
                         "premium": prem.get(str(g["id"]), premium_state(None)),
                         "invite_url": None if has_bot else f"https://discord.com/oauth2/authorize?client_id={env.DISCORD_CLIENT_ID}&scope=bot%20applications.commands&permissions=1099784744055&guild_id={g['id']}"})
     out.sort(key=lambda g: (not g["bot_present"], g["name"].lower()))

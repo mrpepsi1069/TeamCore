@@ -39,8 +39,8 @@ The dashboard writes `gametime_create` / `times_create`; the bot builds **the sa
 
 ## Which bot is in a server
 `premium_bots.json` in the repo root lists the bot deployments; the first entry is **TeamCore Premium**. The bot
-writes its Discord user ID and username into every `servers` document it publishes (`bot_id`, `bot_name`) plus a
-`bot_premium` flag, and into the `_bot` heartbeat.
+writes its Discord user ID and username into every `servers` document it publishes (`bot_id`, `bot_name`) and into
+the `_bot` heartbeat. Nothing else is stored: there is no separate premium flag to drift out of step.
 
 The **ID is the only key**. The API matches `bot_id` against the file; the name is never matched, so a bot that
 is renamed cannot unlock Premium, and an entry without an `id` unlocks nothing. The listed `name` is display text

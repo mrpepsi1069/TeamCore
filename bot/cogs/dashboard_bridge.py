@@ -19,7 +19,7 @@ from discord.ext import commands, tasks
 import database as db
 from config import DASHBOARD_URL, PREMIUM_BUILD
 from shared.jobs import DONE, FAILED, PENDING, RUNNING
-from shared.premium_features import is_premium_bot, premium_bot_ids
+from shared.premium_features import premium_bot_ids
 from utils.schedule import record_schedule
 
 
@@ -32,12 +32,12 @@ def _now():
 
 
 def identity(bot) -> dict:
-    """Who this bot is, so the dashboard can name it in a server ("TeamCore Premium") and say whether it is
-    a premium bot. The name is matched against premium_bots.json in the repo root."""
+    """Who this bot is. The dashboard matches `bot_id` against premium_bots.json — that ID is the only
+    Premium unlock rule — and shows `bot_name` in the server card."""
     me = getattr(bot, "user", None)
     if me is None:
         return {}
-    return {"bot_name": me.name, "bot_id": str(me.id), "bot_premium": bool(PREMIUM_BUILD or is_premium_bot(me.id))}
+    return {"bot_name": me.name, "bot_id": str(me.id)}
 
 
 def _label(value, limit: int = 80) -> str:
