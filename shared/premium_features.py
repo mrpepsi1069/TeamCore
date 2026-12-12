@@ -4,11 +4,66 @@ Both the bot (command gating) and the dashboard API (route + resource gating) im
 two can never disagree about what a free server gets. No database, discord or web-framework imports.
 """
 
+import json
 import os
 from datetime import datetime, timezone
+from pathlib import Path
 
 FREE = "free"
 PREMIUM = "premium"
+
+# The bots the dashboard knows. `premium_bots.json` in the repo root holds them, first entry
+# "TeamCore Premium". Each bot publishes its own Discord ID and name into `servers` (bot_id, bot_name), and
+# the Premium unlock matches that ID here — never the name, so a rename cannot unlock paid features.
+BOTS_FILE = Path(__file__).resolve().parent.parent / "premium_bots.json"
+_bots_cache: list[dict] | None = None
+
+
+def known_bots() -> list[dict]:
+    """Bots from premium_bots.json: [{id, name, premium}]. A missing or broken file means an empty list."""
+    global _bots_cache
+    if _bots_cache is not None:
+        return _bots_cache
+    try:
+        raw = json.loads(BOTS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raw = []
+    bots = []
+    for b in raw if isinstance(raw, list) else []:
+        if not isinstance(b, dict):
+            continue
+        bot_id = str(b.get("id") or "").strip()
+        name = str(b.get("name") or "").strip()
+        if bot_id or name:
+            bots.append({"id": bot_id, "name": name, "premium": bool(b.get("premium", True))})
+    _bots_cache = bots
+    return bots
+
+
+def premium_bot_ids() -> set[str]:
+    """Discord IDs of the bots that count as Premium."""
+    return {b["id"] for b in known_bots() if b["premium"] and b["id"]}
+
+
+def premium_bot(bot_id: str | int | None) -> dict | None:
+    """The premium bot entry whose Discord ID matches, or None.
+
+    Only the ID is matched. A renamed bot is still the same bot, and a bot that takes a listed name
+    unlocks nothing. The entry's `name` is display text for the server card only.
+    """
+    key = str(bot_id or "").strip()
+    if not key:
+        return None
+    for b in known_bots():
+        if b["premium"] and b["id"] == key:
+            return b
+    return None
+
+
+def is_premium_bot(bot_id: str | int | None) -> bool:
+    """True when this Discord bot ID is listed in premium_bots.json. The name never counts."""
+    return premium_bot(bot_id) is not None
+
 
 # key -> (label, tier, blurb). The dashboard serves this to the browser so the lock badges and the
 # upgrade panel explain the same thing the API enforces.

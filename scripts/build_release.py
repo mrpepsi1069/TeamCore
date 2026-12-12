@@ -129,6 +129,9 @@ there is no upgrade prompt and nothing to purchase.
 * If `MYSQL_HOST` is empty the bot stops at startup with a clear message instead of running without data.
 * The database user needs `CREATE`, `SELECT`, `INSERT`, `UPDATE`, `DELETE` on that one database. The bot
   creates its three tables and its indexes on first run; it never creates or drops a database.
+* `premium_bots.json` lists the Premium bots; its first entry is `TeamCore Premium`. Put each bot's
+  Discord user ID in `id`: the ID is the only thing that unlocks Premium, so renaming the bot is safe
+  and an entry without an ID unlocks nothing. `name` is only shown in the dashboard's server card.
 * `/premium` in this build reports "Premium build — every feature unlocked".
 * The dashboard marks the server **Premium** in the sidebar and all pages open.
 * The weekly Records digest, the casino, backups, export and the Records parser are all on by default.

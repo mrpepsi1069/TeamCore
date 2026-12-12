@@ -143,9 +143,14 @@ async function serverPicker() {
   state.gid = null; state.gmeta = null;
   try { const r = await api("/api/guilds"); state.guilds = r.guilds; state.botInfo = r.bot; } catch { /* keep cached list */ }
   document.title = "TeamCore";
+  // Which bot is in a server comes from the bot itself (`bot_name` in `/api/guilds`), so a server with
+  // the paid bot reads "TeamCore Premium" instead of a bare "TeamCore".
+  const botName = state.botInfo?.name || "TeamCore";
+  const addName = state.botInfo?.premium ? "TeamCore Premium" : botName;
   const card = (gd) => h("button", { class: "server", onclick: () => (gd.bot_present ? (location.hash = `#/g/${gd.id}`) : window.open(gd.invite_url, "_blank", "noopener")) },
     gd.icon ? h("img", { class: "gicon", src: gd.icon, alt: "" }) : h("div", { class: "gicon" }, gd.name[0]),
-    h("div", {}, h("b", {}, gd.name), h("div", { class: "sub" }, gd.bot_present ? `${gd.level} access` : "Add TeamCore to this server")));
+    h("div", {}, h("b", {}, gd.name),
+      h("div", { class: "sub" }, gd.bot_present ? `${gd.bot_name || botName} · ${gd.level} access` : `Add ${addName} to this server`)));
   clear(app).append(h("div", { class: "content" },
     h("div", { class: "page-head" },
       h("div", { class: "kicker" }, "Signed in as " + (state.user?.username || "")),
@@ -175,7 +180,7 @@ function botBanner() {
     title = "The bot is online but hasn't published any servers yet";
     text = "Restart the bot and watch its log for “Dashboard: published …”. If you don't see it, the bot is still on old code.";
   } else {
-    title = `TeamCore is online and has synced ${b.servers_synced} server(s)`;
+    title = `${b.name || "TeamCore"} is online and has synced ${b.servers_synced} server(s)`;
     text = "Servers without the bot — or where it joined in the last few minutes — will appear after a refresh.";
   }
   return h("div", { class: "card" }, h("h2", {}, title), h("p", { class: "page-sub" }, text));

@@ -8,7 +8,7 @@ from fastapi import Depends, HTTPException, Request
 
 from shared import settings as env
 from shared.access import has_level, level_from_discord
-from shared.premium_features import feature_label, premium_state
+from shared.premium_features import feature_label, is_premium_bot, premium_state
 from shared.security import hash_token
 from backend.db import coll
 from backend.util import now
@@ -121,8 +121,12 @@ async def guild_ctx(gid: str, session: dict = Depends(current_session), user: di
     if level is None:
         raise HTTPException(403, "You don't have dashboard access to this server. Ask an admin to grant it.")
     pdoc = await coll("guilds").find_one({"guild_id": {"$in": query_ids}}, {"premium": 1, "premium_expires_at": 1})
-    return Ctx(user=user, session=session, guild_id=gid, level=level, guild=server,
-               premium=premium_state(pdoc))
+    premium = premium_state(pdoc)
+    if not premium["active"] and is_premium_bot(server.get("bot_id")):
+        # The bot in this server has a listed Discord ID, so the server is Premium even if this API host was
+        # started without PREMIUM_BUILD. Only the ID counts: a bot that takes a listed name unlocks nothing.
+        premium = {"active": True, "build": True, "expires_at": None, "days_remaining": None, "grace": False}
+    return Ctx(user=user, session=session, guild_id=gid, level=level, guild=server, premium=premium)
 
 
 def ttl_stale(session: dict, seconds: int) -> bool:

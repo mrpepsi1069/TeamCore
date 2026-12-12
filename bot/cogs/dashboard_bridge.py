@@ -17,8 +17,9 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 import database as db
-from config import DASHBOARD_URL
+from config import DASHBOARD_URL, PREMIUM_BUILD
 from shared.jobs import DONE, FAILED, PENDING, RUNNING
+from shared.premium_features import is_premium_bot, premium_bot_ids
 from utils.schedule import record_schedule
 
 
@@ -28,6 +29,15 @@ class JobError(Exception):
 
 def _now():
     return datetime.now(timezone.utc)
+
+
+def identity(bot) -> dict:
+    """Who this bot is, so the dashboard can name it in a server ("TeamCore Premium") and say whether it is
+    a premium bot. The name is matched against premium_bots.json in the repo root."""
+    me = getattr(bot, "user", None)
+    if me is None:
+        return {}
+    return {"bot_name": me.name, "bot_id": str(me.id), "bot_premium": bool(PREMIUM_BUILD or is_premium_bot(me.id))}
 
 
 def _label(value, limit: int = 80) -> str:
@@ -88,7 +98,7 @@ class DashboardBridge(commands.Cog):
         """Write this server's name/channels/roles to the shared database. Returns True on success."""
         if not db.is_connected():
             return False
-        doc = build_cache(guild)
+        doc = {**build_cache(guild), **identity(self.bot)}
         await db.col("servers").replace_one({"guild_id": doc["guild_id"]}, doc, upsert=True)
         return True
 
@@ -145,7 +155,7 @@ class DashboardBridge(commands.Cog):
     @tasks.loop(seconds=60)
     async def heartbeat(self):
         if db.is_connected():
-            await db.col("servers").update_one({"guild_id": "_bot"}, {"$set": {"heartbeat": _now()}}, upsert=True)
+            await db.col("servers").update_one({"guild_id": "_bot"}, {"$set": {"heartbeat": _now(), **identity(self.bot)}}, upsert=True)
 
     @heartbeat.before_loop
     async def _hb_ready(self):
@@ -153,6 +163,10 @@ class DashboardBridge(commands.Cog):
 
     @commands.Cog.listener()
     async def on_ready(self):
+        me = self.bot.user
+        if PREMIUM_BUILD and me is not None and str(me.id) not in premium_bot_ids():
+            print(f"ℹ️ Add this bot to premium_bots.json so a rename cannot break it — "
+                  f'{{"id": "{me.id}", "name": "{me.name}", "premium": true}}')
         if not db.is_connected():
             print("⚠️ Dashboard sync skipped: database not connected (will retry automatically).")
             return
