@@ -45,10 +45,19 @@ publishes (`bot_id`, `bot_name`, `premium_build`) and into the `_bot` heartbeat.
 `servers.premium_build`, so the dashboard shows the server as Premium with nothing to configure — no ID to paste,
 no row in the database, and no `PREMIUM_BUILD` needed on the API host (the API reads the bot's own report).
 
-`premium_bots.json` in the repo root is **optional**: a Discord ID listed there also unlocks its server, and its
-`name` is the display text for the server card (`TeamCore Premium · admin access`). The name is never matched, so a
-renamed bot keeps its unlock and a bot that takes a listed name gains nothing. A `guilds.premium` row still works
-and still expires.
+`premium_bots.json` in the repo root lists servers by their **(guild) ID**:
+
+```json
+[{"guild_id": "123456789012345678", "name": "TeamCore Premium", "premium": true}]
+```
+
+The server ID is the only key. `backend/deps.py` checks the server a request is for against the file, so a listed
+server is Premium on any API host, with no database row. The `name` is display text for the server card
+(`TeamCore Premium · admin access`), and the bot prints a double-check line when it differs from its own Discord
+name — it never unlocks anything. A `guilds.premium` row still works and still expires.
+
+`backend/deps.py` reports why a server is unlocked as `premium.source` (`api_build`, `listed`, `bot_build`, `row` or
+`none`), and the dashboard shows it in one line under the server selector. A wrong badge is then easy to explain.
 
 ## Access levels
 | Level | Who |

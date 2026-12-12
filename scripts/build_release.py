@@ -129,9 +129,9 @@ there is no upgrade prompt and nothing to purchase.
 * If `MYSQL_HOST` is empty the bot stops at startup with a clear message instead of running without data.
 * The database user needs `CREATE`, `SELECT`, `INSERT`, `UPDATE`, `DELETE` on that one database. The bot
   creates its three tables and its indexes on first run; it never creates or drops a database.
-* The Premium build unlocks every server this bot is in by itself — nothing to paste, no ID to find.
-  `premium_bots.json` is optional: a Discord ID listed there also unlocks its server, and its `name`
-  is shown in the dashboard's server card. The name never unlocks anything.
+* `premium_bots.json` in the repo root lists the Premium servers by their (guild) ID: right-click the
+  server in Discord → Copy Server ID. Only that ID unlocks a server; `name` is display text and a
+  double-check in the bot log. The bot prints the exact line to paste at startup.
 * `/premium` in this build reports "Premium build — every feature unlocked".
 * The dashboard marks the server **Premium** in the sidebar and all pages open.
 * The weekly Records digest, the casino, backups, export and the Records parser are all on by default.

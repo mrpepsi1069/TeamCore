@@ -12,71 +12,64 @@ from pathlib import Path
 FREE = "free"
 PREMIUM = "premium"
 
-# The Premium unlock has two rules, and neither depends on the bot's name:
-#   1. the bot says it is the Premium build — it publishes `premium_build` into `servers` and the heartbeat,
-#      so the server it is in is unlocked with nothing to set up (the usual case),
-#   2. or its Discord ID is listed in `premium_bots.json` (repo root) — optional, for extra bots.
-# Each bot also publishes its own Discord ID and name into `servers` (bot_id, bot_name); the name is display text.
-BOTS_FILE = Path(__file__).resolve().parent.parent / "premium_bots.json"
-_bots_cache: list[dict] | None = None
+# `premium_bots.json` (repo root) lists the servers that are Premium, keyed by the server (guild) ID:
+#     [{"guild_id": "123456789012345678", "name": "TeamCore Premium", "premium": true}]
+# The server ID is the only key. `name` is display text for the dashboard's server card, and the bot prints a
+# double-check when it differs from its own Discord name. The name never unlocks anything.
+PREMIUM_FILE = Path(__file__).resolve().parent.parent / "premium_bots.json"
+_servers_cache: list[dict] | None = None
 
 
-def known_bots() -> list[dict]:
-    """Bots from premium_bots.json: [{id, name, premium}]. A missing or broken file means an empty list."""
-    global _bots_cache
-    if _bots_cache is not None:
-        return _bots_cache
+def known_servers() -> list[dict]:
+    """Servers from premium_bots.json: [{guild_id, name, premium}]. A missing or broken file means an empty list."""
+    global _servers_cache
+    if _servers_cache is not None:
+        return _servers_cache
     try:
-        raw = json.loads(BOTS_FILE.read_text(encoding="utf-8"))
+        raw = json.loads(PREMIUM_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         raw = []
-    bots = []
+    servers = []
     for b in raw if isinstance(raw, list) else []:
         if not isinstance(b, dict):
             continue
-        bot_id = str(b.get("id") or "").strip()
+        # `guild_id` is the current key; `id` is accepted from the earlier file format, so an entry keeps
+        # working after the switch to server IDs.
+        guild_id = str(b.get("guild_id") or b.get("id") or "").strip()
         name = str(b.get("name") or "").strip()
-        if bot_id or name:
-            bots.append({"id": bot_id, "name": name, "premium": bool(b.get("premium", True))})
-    _bots_cache = bots
-    return bots
+        if guild_id or name:
+            servers.append({"guild_id": guild_id, "name": name, "premium": bool(b.get("premium", True))})
+    _servers_cache = servers
+    return servers
 
 
-def premium_bot_ids() -> set[str]:
-    """Discord IDs of the bots that count as Premium."""
-    return {b["id"] for b in known_bots() if b["premium"] and b["id"]}
+def premium_server(guild_id: str | int | None) -> dict | None:
+    """The premium entry whose server (guild) ID matches, or None.
 
-
-def premium_bot(bot_id: str | int | None) -> dict | None:
-    """The premium bot entry whose Discord ID matches, or None.
-
-    Only the ID is matched. A renamed bot is still the same bot, and a bot that takes a listed name
-    unlocks nothing. The entry's `name` is display text for the server card only.
+    Only the server ID is matched: the entry's `name` is display text and can never unlock a server.
     """
-    key = str(bot_id or "").strip()
+    key = str(guild_id or "").strip()
     if not key:
         return None
-    for b in known_bots():
-        if b["premium"] and b["id"] == key:
-            return b
+    for s in known_servers():
+        if s["premium"] and s["guild_id"] == key:
+            return s
     return None
 
 
-def is_premium_bot(bot_id: str | int | None) -> bool:
-    """True when this Discord bot ID is listed in premium_bots.json. The name never counts."""
-    return premium_bot(bot_id) is not None
+def is_listed_server(guild_id: str | int | None) -> bool:
+    """True when this server's (guild) ID is listed in premium_bots.json."""
+    return premium_server(guild_id) is not None
 
 
 def premium_by_bot(server: dict | None) -> bool:
-    """True when the bot running in this server is a Premium one.
+    """True when the Premium build runs in this server.
 
     The bot publishes `premium_build: true` into every `servers` document it writes (and into the `_bot`
-    heartbeat) when it runs the Premium build. So a paid deployment unlocks its own server with nothing to
-    paste anywhere. A listed Discord ID also counts, for extra bots. The bot's name is never checked.
+    heartbeat) when it runs the Premium build, so a paid deployment stays unlocked even before its server ID
+    is added to the file. The bot's name is never checked.
     """
-    if not server:
-        return False
-    return bool(server.get("premium_build")) or is_premium_bot(server.get("bot_id"))
+    return bool(server and server.get("premium_build"))
 
 
 def unlocked_state() -> dict:

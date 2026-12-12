@@ -22,6 +22,25 @@ const PAGE_FEATURE = {
 const isPremium = () => !!state.premium?.active;
 const locked = (key) => !!PAGE_FEATURE[key] && !isPremium();
 
+// One plain sentence under the badge: why this server reads Premium or Free. `source` is set by
+// backend/deps.py — api_build, listed (server ID in premium_bots.json), bot_build, row, or none.
+function premiumWhy() {
+  const p = state.premium || {};
+  if (!p.active) {
+    return "Free: this server's ID is not in premium_bots.json, and this bot is not the Premium build.";
+  }
+  if (p.source === "listed") return "Premium: your server ID is in premium_bots.json.";
+  if (p.source === "bot_build") return "Premium: the bot in this server is the Premium build.";
+  if (p.source === "api_build") return "Premium: this API host runs the Premium build.";
+  // The launch window is a free preview, so it must not read as paid access.
+  if (p.source === "grace") {
+    return p.days_remaining == null ? "Premium: the launch window is open."
+      : `Premium: launch window, ${p.days_remaining} day(s) left.`;
+  }
+  if (p.days_remaining == null) return "Premium: a paid grant is on for this server.";
+  return `Premium: paid access, ${p.days_remaining} day(s) left.`;
+}
+
 // Hand-built pages: key -> [label, minimum level, renderer]
 const CUSTOM = {
   overview: ["Overview", "viewer", P.overviewPage],
@@ -209,6 +228,8 @@ function buildShell() {
   side.append(
     h("div", { class: "brand" }, h("div", { class: "logo" }, "TC"), h("span", {}, "TeamCore"), h("em", {}, "Console")),
     serverBtn,
+    // Why this server reads Premium or Free — always visible at the top, above the page list.
+    h("div", { class: `premium-why ${isPremium() ? "" : "off"}`, title: `${premiumWhy()} Server ID: ${state.gid}.` }, premiumWhy()),
     h("nav", { class: "nav" }, NAV.map(([group, keys]) => {
       const items = keys.filter(visible);
       if (!items.length) return null;
@@ -218,7 +239,8 @@ function buildShell() {
     })),
     h("div", { class: "side-foot" },
       h("div", { class: "row" }, h("span", { class: "badge plain" }, state.level),
-        h("span", { class: `badge ${isPremium() ? "premium" : "plain"}` }, isPremium() ? "Premium" : "Free"),
+        h("span", { class: `badge ${isPremium() ? "premium" : "plain"}`, title: premiumWhy() },
+          isPremium() ? "Premium" : "Free"),
         h("span", { class: "spacer" }),
         h("button", { class: "btn small ghost", onclick: () => { location.hash = `#/g/${state.gid}/preferences`; } }, "Settings"))));
 
@@ -284,7 +306,8 @@ function premiumPanel(key) {
     h("div", { class: "page-head" },
       h("div", { class: "kicker" }, "TeamCore Premium"),
       h("h1", {}, feature?.label || labelOf(key)),
-      h("p", { class: "page-sub" }, feature?.blurb || "This page is part of TeamCore Premium.")),
+      h("p", { class: "page-sub" }, feature?.blurb || "This page is part of TeamCore Premium."),
+      h("p", { class: "page-sub premium-why off" }, premiumWhy())),
     h("div", { class: "card" },
       h("h2", {}, "Unlock " + (feature?.label || labelOf(key))),
       h("p", { class: "page-sub" }, "Everything you already use keeps working for free. Premium adds the features that cost hosting and upkeep."),

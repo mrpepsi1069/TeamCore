@@ -19,6 +19,7 @@ from discord.ext import commands, tasks
 import database as db
 from config import DASHBOARD_URL, PREMIUM_BUILD
 from shared.jobs import DONE, FAILED, PENDING, RUNNING
+from shared.premium_features import PREMIUM_FILE, premium_server
 from utils.schedule import record_schedule
 
 
@@ -31,8 +32,8 @@ def _now():
 
 
 def identity(bot) -> dict:
-    """Who this bot is. The dashboard shows `bot_name` in the server card, and unlocks the server when
-    `premium_build` is true or when `bot_id` is listed in premium_bots.json. The name never unlocks anything."""
+    """Who this bot is. The dashboard shows `bot_name` in the server card and unlocks a server whose
+    (guild) ID is listed in premium_bots.json, or whose bot published `premium_build`. A name never unlocks."""
     me = getattr(bot, "user", None)
     if me is None:
         return {}
@@ -162,8 +163,7 @@ class DashboardBridge(commands.Cog):
 
     @commands.Cog.listener()
     async def on_ready(self):
-        if PREMIUM_BUILD:
-            print(f"🔓 Premium build: every server this bot is in ({self.bot.user}) is unlocked")
+        await self._premium_check()
         if not db.is_connected():
             print("⚠️ Dashboard sync skipped: database not connected (will retry automatically).")
             return
@@ -212,6 +212,28 @@ class DashboardBridge(commands.Cog):
     async def on_guild_role_update(self, before, after):
         if (before.name, before.permissions, before.position) != (after.name, after.permissions, after.position):
             self.schedule_publish(after.guild)
+
+    async def _premium_check(self) -> None:
+        """Say which servers are unlocked, and print the line to paste for one that is not.
+
+        `premium_bots.json` is keyed by the server (guild) ID. The entry's `name` is display text only, so a
+        different bot name is a harmless double-check notice, never a lock. Runs on every build, so the log
+        always says why the dashboard shows Premium or Free.
+        """
+        me = self.bot.user
+        print(f"🔎 Premium check: build={PREMIUM_BUILD}, file={PREMIUM_FILE}")
+        for g in self.bot.guilds:
+            entry = premium_server(g.id)
+            if entry is not None:
+                print(f"✅ Premium: {g.name} ({g.id}) is listed as {entry['name'] or '(no name)'}")
+                if entry["name"] and me is not None and entry["name"] != me.name:
+                    print(f"ℹ️ Double check: premium_bots.json calls {g.id} \"{entry['name']}\", but this bot is "
+                          f"\"{me.name}\". The name is display text only, so the server stays unlocked.")
+            elif PREMIUM_BUILD:
+                print(f"✅ Premium: {g.name} ({g.id}) is unlocked by this Premium build — no file entry needed")
+            else:
+                print(f"ℹ️ Free: {g.name} ({g.id}) is not in premium_bots.json — add it with: "
+                      f'{{"guild_id": "{g.id}", "name": "{me.name if me else g.name}", "premium": true}}')
 
     # ── job worker ───────────────────────────────────────────
     async def _worker(self):

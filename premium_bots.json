@@ -1,8 +1,8 @@
 [
   {
-    "id": "1580790884813774910",
+    "guild_id": "",
     "name": "TeamCore Premium",
     "premium": true,
-    "note": "Optional. The Premium build unlocks every server it is in by itself — you do not need to paste anything here. Add an entry only if you run an extra bot that must unlock Premium, or to choose the name shown in the dashboard's server card. The Discord ID unlocks; the name never does."
+    "note": "Servers that are Premium. Put each server's (guild) ID in \"guild_id\" — in Discord, right-click the server, Copy Server ID. Only that ID unlocks the server. \"name\" is shown in the dashboard's server card and as a double check in the bot log; it never unlocks anything. The bot prints the exact line to paste at startup."
   }
 ]

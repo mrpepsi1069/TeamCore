@@ -417,6 +417,9 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .shot-gallery > div + div { margin-top: 14px; }
 
 /* ── Premium gating ── */
+/* One line under the server selector: why this server reads Premium or Free (source comes from backend/deps.py). */
+.premium-why { margin: -2px 10px 10px; font-size: 11px; line-height: 1.4; color: var(--muted); }
+.premium-why.off { color: var(--text-2); }
 .nav a.locked { opacity: .62; }
 .nav a.locked .lock { margin-left: auto; font-size: 10px; opacity: .85; }
 .badge.premium { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
