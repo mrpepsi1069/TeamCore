@@ -1,6 +1,6 @@
 [
   {
-    "id": "",
+    "id": "1580790884813774910",
     "name": "TeamCore Premium",
     "premium": true,
     "note": "The paid single-server build. Put the bot's Discord user ID in \"id\": that ID is the only thing that unlocks Premium, so a renamed bot cannot unlock it, and an entry without an ID unlocks nothing. \"name\" is only shown in the dashboard's server card. Add one entry for each Premium bot you run."
